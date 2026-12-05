@@ -23,8 +23,8 @@ android {
         applicationId = "com.rolepole.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.2.4"
+        versionCode = 7
+        versionName = "0.2.5"
 
         buildConfigField("String", "OPENCODE_API_KEY", "\"$openCodeApiKey\"")
         buildConfigField("String", "GITHUB_REPO", "\"gagagogus123-blip/RolePole\"")
