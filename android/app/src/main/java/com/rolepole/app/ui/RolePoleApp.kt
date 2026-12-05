@@ -1354,8 +1354,11 @@ private fun DirectorSheetContent(
                     }
 
                     Text("Объём ответа", fontSize = 13.sp, color = RpColors.TextSecondary)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("short" to "Короткий", "balanced" to "Средний", "long" to "Длинный").forEach { (k, lbl) ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                    ) {
+                        listOf("short" to "Коротко", "balanced" to "Середина", "long" to "Книжный червь").forEach { (k, lbl) ->
                             FilterChip(
                                 selected = story.lengthPref == k,
                                 onClick = { onUpdateStory { it.copy(lengthPref = k) } },
