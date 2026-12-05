@@ -1,0 +1,10 @@
+{
+  "name": "rolepole",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Personal Roleplay Studio prototype with OpenCode Go compatibility",
+  "scripts": {
+    "start": "node server.mjs"
+  }
+}

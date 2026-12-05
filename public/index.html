@@ -1,0 +1,275 @@
+<!-- public/index.html -->
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RolePole — Личная RP-студия</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,400;1,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="ambient-glow"></div>
+
+  <div class="app-shell">
+    <!-- Left Sidebar: Stories, Cast, Persona -->
+    <aside class="sidebar-left" id="sidebarLeft">
+      <div class="brand-bar">
+        <div class="brand-mark">
+          <span class="brand-sigil">◈</span>
+          <div>
+            <div class="brand-name">RolePole</div>
+            <div class="brand-sub">Личная RP-студия</div>
+          </div>
+        </div>
+        <button class="icon-btn" id="btnNewStory" title="Новая история">＋</button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-header">
+          <span>Хроники</span>
+          <span class="badge-count" id="storiesCount">0</span>
+        </div>
+        <div class="story-list" id="storyList"></div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-header">
+          <span>Персонаж ИИ</span>
+          <button class="text-btn" id="btnEditChar">Настроить</button>
+        </div>
+        <div class="cast-card" id="activeCharCard"></div>
+        <div class="char-switcher" id="charSwitcher"></div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-header">
+          <span>Твоя Персона</span>
+          <button class="text-btn" id="btnEditPersona">Изменить</button>
+        </div>
+        <div class="persona-card" id="activePersonaCard"></div>
+      </div>
+    </aside>
+
+    <!-- Center Stage: Narrative Canvas -->
+    <main class="stage-center">
+      <header class="stage-header">
+        <div class="stage-header-left">
+          <button class="icon-btn mobile-only" id="btnToggleLeft" title="Истории">☰</button>
+          <div>
+            <div class="story-title-row">
+              <h1 id="storyTitle">Загрузка...</h1>
+              <span class="genre-pill" id="storyGenre"></span>
+            </div>
+            <div class="scene-meta-line">
+              <span id="metaLocation"></span>
+              <span class="dot">•</span>
+              <span id="metaTime"></span>
+              <span class="dot">•</span>
+              <span id="metaAtmosphere"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="stage-header-right">
+          <button class="mode-pill" id="btnFocusApi" title="Настройка API">
+            <span class="status-dot" id="apiStatusDot"></span>
+            <span id="apiStatusText">Demo Engine</span>
+          </button>
+          <button class="icon-btn" id="btnContinue" title="Продолжить сцену без реплики">▸▸</button>
+          <button class="icon-btn" id="btnToggleRight" title="Панель режиссёра">⚙</button>
+        </div>
+      </header>
+
+      <div class="narrative-scroll" id="narrativeScroll">
+        <div class="narrative-feed" id="narrativeFeed"></div>
+      </div>
+
+      <footer class="composer-dock">
+        <div class="composer-toolbar">
+          <div class="quick-chips">
+            <button class="chip-btn" data-wrap="*|*">*действие*</button>
+            <button class="chip-btn" data-wrap="&quot;|&quot;">"речь"</button>
+            <button class="chip-btn" data-wrap="(OOC: |)">(OOC)</button>
+          </div>
+          <div class="composer-right-tools">
+            <span class="token-hint" id="contextCounter">0 сообщ. в контексте</span>
+            <button class="chip-btn subtle" id="btnRegenLast" title="Перегенерировать последний ответ">↻ Переиграть</button>
+          </div>
+        </div>
+
+        <div class="composer-box">
+          <textarea
+            id="composerInput"
+            rows="2"
+            placeholder="Опиши действие в *звёздочках*, речь в &quot;кавычках&quot; или нажми ▸▸ чтобы ИИ продолжил сцену..."
+          ></textarea>
+          <button class="send-btn" id="btnSend" title="Отправить (Ctrl+Enter)">
+            <span>Отправить</span>
+            <kbd>Ctrl↵</kbd>
+          </button>
+        </div>
+      </footer>
+    </main>
+
+    <!-- Right Inspector: Director's Desk -->
+    <aside class="sidebar-right" id="sidebarRight">
+      <div class="inspector-tabs">
+        <button class="tab-btn active" data-tab="scene">Сцена</button>
+        <button class="tab-btn" data-tab="lore">Лорбук</button>
+        <button class="tab-btn" data-tab="api">OpenCode Go</button>
+      </div>
+
+      <!-- Tab: Scene -->
+      <div class="inspector-panel active" id="tab-scene">
+        <div class="field-group">
+          <label>Локация</label>
+          <input type="text" id="inputSceneLocation" />
+        </div>
+        <div class="field-group">
+          <label>Время и погода</label>
+          <input type="text" id="inputSceneTime" />
+        </div>
+        <div class="field-group">
+          <label>Атмосфера / Детали</label>
+          <input type="text" id="inputSceneAtmosphere" />
+        </div>
+        <div class="field-group">
+          <div class="label-row">
+            <label>Напряжение сцены</label>
+            <span class="mono-val" id="tensionVal">50%</span>
+          </div>
+          <input type="range" id="inputSceneTension" min="0" max="100" />
+        </div>
+        <div class="field-group">
+          <label>Состояние / Заметки сцены</label>
+          <textarea id="inputSceneNotes" rows="3"></textarea>
+        </div>
+        <div class="field-group">
+          <label>Заметка режиссёра (Author's Note)</label>
+          <textarea id="inputAuthorsNote" rows="3" placeholder="Скрытая инструкция для тона следующей реплики..."></textarea>
+        </div>
+
+        <div class="split-2">
+          <div class="field-group">
+            <label>Стиль прозы</label>
+            <select id="selectStyle">
+              <option value="noir">Нуар / Кинематограф</option>
+              <option value="literary">Литературный</option>
+              <option value="balanced">Сбалансированный</option>
+              <option value="concise">Динамичный</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label>Объём ответа</label>
+            <select id="selectLength">
+              <option value="short">Короткий (1–2)</option>
+              <option value="balanced">Средний (2–4)</option>
+              <option value="long">Длинный (4–6)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: Lorebook -->
+      <div class="inspector-panel" id="tab-lore">
+        <div class="panel-intro">
+          Записи лорбука подмешиваются в промпт автоматически, если закреплены или в тексте сцены встретилось ключевое слово.
+        </div>
+        <button class="secondary-btn full-width" id="btnAddLore">＋ Добавить факт мира</button>
+        <div class="lore-list" id="loreList"></div>
+      </div>
+
+      <!-- Tab: OpenCode Go / API -->
+      <div class="inspector-panel" id="tab-api">
+        <div class="api-status-banner" id="apiBanner">
+          <div class="api-banner-title">Режим прототипа (Demo Engine)</div>
+          <div class="api-banner-desc">Работает локально без ключа. Когда скинешь или вставишь ключ OpenCode Go — переключится на живую модель.</div>
+        </div>
+
+        <div class="field-group">
+          <label>Пресет провайдера</label>
+          <select id="selectProviderPreset">
+            <option value="opencode-go">OpenCode Go (Zen / Go)</option>
+            <option value="opencode-zen">OpenCode Zen (OpenAI-compat)</option>
+            <option value="custom">Свой OpenAI / Anthropic Endpoint</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label>Endpoint URL</label>
+          <input type="text" id="inputBaseUrl" placeholder="https://opencode.ai/zen/go/v1/chat/completions" />
+        </div>
+
+        <div class="field-group">
+          <label>Формат API</label>
+          <select id="selectApiFormat">
+            <option value="openai">OpenAI-compatible (/chat/completions)</option>
+            <option value="anthropic">Anthropic-compatible (/messages)</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label>API Ключ (сохраняется только локально)</label>
+          <div class="key-input-row">
+            <input type="password" id="inputApiKey" placeholder="Вставь ключ OpenCode Go..." autocomplete="off" />
+            <button class="icon-btn small" id="btnClearKey" title="Очистить ключ">✕</button>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label>Модель</label>
+          <input type="text" id="inputModel" list="modelSuggestions" placeholder="kimi-k2" />
+          <datalist id="modelSuggestions">
+            <option value="kimi-k2"></option>
+            <option value="glm-5"></option>
+            <option value="minimax-m2.5"></option>
+            <option value="qwen3-coder"></option>
+          </datalist>
+        </div>
+
+        <div class="split-2">
+          <div class="field-group">
+            <div class="label-row">
+              <label>Температура</label>
+              <span class="mono-val" id="tempVal">0.85</span>
+            </div>
+            <input type="range" id="inputTemp" min="0" max="1.5" step="0.05" />
+          </div>
+          <div class="field-group">
+            <label>Max Tokens</label>
+            <input type="number" id="inputMaxTokens" min="100" max="8192" step="50" />
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label>Глубина памяти (сообщений)</label>
+          <input type="number" id="inputContextMessages" min="4" max="80" step="2" />
+        </div>
+
+        <div class="api-actions">
+          <button class="primary-btn" id="btnSaveApi">Сохранить настройки</button>
+          <button class="secondary-btn" id="btnTestApi">Проверить связь</button>
+        </div>
+        <div class="test-result" id="testResult"></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Modal Container -->
+  <div class="modal-backdrop hidden" id="modalBackdrop">
+    <div class="modal-card" id="modalCard">
+      <div class="modal-header">
+        <h2 id="modalTitle">Редактор</h2>
+        <button class="icon-btn" id="btnCloseModal">✕</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
