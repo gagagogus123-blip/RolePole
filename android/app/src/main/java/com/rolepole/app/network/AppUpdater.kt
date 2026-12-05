@@ -53,6 +53,9 @@ object AppUpdater {
                 try {
                     val code = conn.responseCode
                     if (code == 404) return@withContext Result.success(null)
+                    if (code == 403 || code == 429) {
+                        return@withContext checkViaWebRedirect(currentVersion)
+                    }
                     if (code !in 200..299) {
                         return@withContext Result.failure(IllegalStateException("GitHub HTTP $code"))
                     }
@@ -94,6 +97,41 @@ object AppUpdater {
                 Result.failure(e)
             }
         }
+
+    private fun checkViaWebRedirect(currentVersion: String): Result<ReleaseInfo?> {
+        val url = URL("https://github.com/${BuildConfig.GITHUB_REPO}/releases/latest")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            connectTimeout = 10_000
+            readTimeout = 12_000
+            setRequestProperty("User-Agent", "RolePole-Android/${BuildConfig.VERSION_NAME}")
+        }
+        return try {
+            val code = conn.responseCode
+            if (code !in 300..399) {
+                return if (code == 404 || code == 200) Result.success(null)
+                else Result.failure(IllegalStateException("GitHub Web HTTP $code"))
+            }
+            val loc = conn.getHeaderField("Location").orEmpty()
+            val tag = loc.substringAfterLast("/tag/", "").trim()
+            val cleanVer = tag.trimStart('v', 'V')
+            if (cleanVer.isBlank() || !isNewerVersion(cleanVer, currentVersion)) {
+                return Result.success(null)
+            }
+            val apkUrl = "https://github.com/${BuildConfig.GITHUB_REPO}/releases/download/$tag/RolePole.apk"
+            Result.success(
+                ReleaseInfo(
+                    tagName = tag,
+                    versionName = cleanVer,
+                    notes = "Доступна новая версия $tag на GitHub.",
+                    apkUrl = apkUrl,
+                    sizeBytes = 0L
+                )
+            )
+        } finally {
+            conn.disconnect()
+        }
+    }
 
     suspend fun downloadApk(
         context: Context,
