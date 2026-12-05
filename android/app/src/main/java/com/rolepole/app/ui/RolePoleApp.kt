@@ -70,6 +70,7 @@ fun RolePoleApp(repo: Repository) {
     var config by remember { mutableStateOf(repo.loadConfig()) }
     var activeJob by remember { mutableStateOf<Job?>(null) }
     val isGenerating = activeJob?.isActive == true
+    var archivistJob by remember { mutableStateOf<Job?>(null) }
     var isArchivistBusy by remember { mutableStateOf(false) }
 
     var composerText by remember { mutableStateOf("") }
@@ -163,17 +164,20 @@ fun RolePoleApp(repo: Repository) {
         activeJob = null
     }
 
-    fun triggerArchivist(storyId: String, forceCompress: Boolean = false) {
-        if (!config.hasKey || (!config.archivistEnabled && !forceCompress) || isArchivistBusy) return
-        scope.launch {
+    fun triggerArchivist(storyId: String, forceCompress: Boolean = false, rebuildFromScratch: Boolean = false) {
+        if (!config.hasKey || (!config.archivistEnabled && !forceCompress)) return
+        archivistJob?.cancel()
+        archivistJob = scope.launch {
             isArchivistBusy = true
             try {
                 val target = store.stories.find { it.id == storyId } ?: return@launch
                 if (config.archivistEnabled) {
-                    val analysis = RpClient.analyzeTurnWithArchivist(target, config)
+                    val analysis = RpClient.analyzeTurnWithArchivist(target, config, rebuildFromScratch = rebuildFromScratch)
                     if (analysis != null) {
                         updateStoryById(storyId, persist = true) { st ->
                             st.copy(
+                                prevMemoryFacts = if (rebuildFromScratch) st.prevMemoryFacts else st.memoryFacts,
+                                prevScene = if (rebuildFromScratch) st.prevScene else st.scene,
                                 memoryFacts = analysis.facts,
                                 scene = st.scene.copy(
                                     location = analysis.location ?: st.scene.location,
@@ -211,6 +215,8 @@ fun RolePoleApp(repo: Repository) {
                         }
                     }
                 }
+            } catch (_: CancellationException) {
+                // Cancelled because user edited, trimmed, or regenerated
             } finally {
                 isArchivistBusy = false
             }
@@ -294,9 +300,18 @@ fun RolePoleApp(repo: Repository) {
     fun regenerateLast() {
         val current = store.stories.find { it.id == store.activeStoryId } ?: return
         if (isGenerating || current.messages.isEmpty()) return
+        archivistJob?.cancel()
         val last = current.messages.last()
         if (last.role == "assistant") {
-            updateStoryById(current.id, persist = true) { it.copy(messages = it.messages.dropLast(1)) }
+            updateStoryById(current.id, persist = true) { st ->
+                st.copy(
+                    messages = st.messages.dropLast(1),
+                    memoryFacts = if (st.prevMemoryFacts.isNotEmpty()) st.prevMemoryFacts else st.memoryFacts,
+                    scene = st.prevScene ?: st.scene,
+                    prevScene = null,
+                    sessionRevision = st.sessionRevision + 1
+                )
+            }
         }
         runAiTurn("regenerate")
     }
@@ -407,15 +422,39 @@ fun RolePoleApp(repo: Repository) {
                             },
                             onCancelEdit = { editingMsgId = null },
                             onSaveEdit = {
-                                updateActiveStory(persist = true) { st ->
+                                archivistJob?.cancel()
+                                val storyId = activeStory.id
+                                updateStoryById(storyId, persist = true) { st ->
                                     st.copy(
                                         messages = st.messages.map { m ->
                                             if (m.id == msg.id) m.copy(content = editingMsgDraft.trim()) else m
-                                        }
+                                        },
+                                        memoryFacts = emptyList(),
+                                        prevMemoryFacts = emptyList(),
+                                        prevScene = null,
+                                        sessionRevision = st.sessionRevision + 1
                                     )
                                 }
                                 editingMsgId = null
-                                toast("Обновлено")
+                                triggerArchivist(storyId, rebuildFromScratch = true)
+                                toast("Обновлено, память пересчитана")
+                            },
+                            onSaveEditAndRegen = {
+                                archivistJob?.cancel()
+                                val storyId = activeStory.id
+                                updateStoryById(storyId, persist = true) { st ->
+                                    st.copy(
+                                        messages = st.messages.take(idx + 1).map { m ->
+                                            if (m.id == msg.id) m.copy(content = editingMsgDraft.trim()) else m
+                                        },
+                                        memoryFacts = emptyList(),
+                                        prevMemoryFacts = emptyList(),
+                                        prevScene = null,
+                                        sessionRevision = st.sessionRevision + 1
+                                    )
+                                }
+                                editingMsgId = null
+                                runAiTurn("regenerate")
                             },
                             onCopy = {
                                 clipboard.setText(AnnotatedString(msg.content))
@@ -423,10 +462,19 @@ fun RolePoleApp(repo: Repository) {
                             },
                             onRegenerate = { regenerateLast() },
                             onTrimFromHere = {
-                                updateActiveStory(persist = true) { st ->
-                                    st.copy(messages = st.messages.take(idx))
+                                archivistJob?.cancel()
+                                val storyId = activeStory.id
+                                updateStoryById(storyId, persist = true) { st ->
+                                    st.copy(
+                                        messages = st.messages.take(idx),
+                                        memoryFacts = emptyList(),
+                                        prevMemoryFacts = emptyList(),
+                                        prevScene = null,
+                                        sessionRevision = st.sessionRevision + 1
+                                    )
                                 }
-                                toast("Удалено")
+                                triggerArchivist(storyId, rebuildFromScratch = true)
+                                toast("Удалено, память очищена")
                             }
                         )
                     }
@@ -719,6 +767,7 @@ private fun MessageItem(
     onStartEdit: () -> Unit,
     onCancelEdit: () -> Unit,
     onSaveEdit: () -> Unit,
+    onSaveEditAndRegen: () -> Unit,
     onCopy: () -> Unit,
     onRegenerate: () -> Unit,
     onTrimFromHere: () -> Unit
@@ -783,7 +832,13 @@ private fun MessageItem(
                     Spacer(Modifier.height(4.dp))
 
                     if (isEditing) {
-                        InlineEditBox(editDraft, onEditDraftChange, onCancelEdit, onSaveEdit)
+                        InlineEditBox(
+                            draft = editDraft,
+                            onDraftChange = onEditDraftChange,
+                            onCancel = onCancelEdit,
+                            onSave = onSaveEdit,
+                            onSaveAndRegen = onSaveEditAndRegen
+                        )
                     } else {
                         Text(
                             text = formatRpProse(
@@ -859,7 +914,13 @@ private fun MessageItem(
             Spacer(Modifier.height(6.dp))
 
             if (isEditing) {
-                InlineEditBox(editDraft, onEditDraftChange, onCancelEdit, onSaveEdit)
+                InlineEditBox(
+                    draft = editDraft,
+                    onDraftChange = onEditDraftChange,
+                    onCancel = onCancelEdit,
+                    onSave = onSaveEdit,
+                    onSaveAndRegen = null
+                )
             } else if (isStreaming && msg.content.isEmpty()) {
                 Text(
                     text = "Подбирает слова…",
@@ -938,7 +999,8 @@ private fun InlineEditBox(
     draft: String,
     onDraftChange: (String) -> Unit,
     onCancel: () -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    onSaveAndRegen: (() -> Unit)?
 ) {
     OutlinedTextField(
         value = draft,
@@ -951,15 +1013,23 @@ private fun InlineEditBox(
         )
     )
     Spacer(Modifier.height(8.dp))
-    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+        modifier = Modifier.fillMaxWidth()
+    ) {
         TextButton(onClick = onCancel) {
             Text("Отмена", color = RpColors.TextSecondary)
         }
-        Button(
-            onClick = onSave,
-            colors = ButtonDefaults.buttonColors(containerColor = RpColors.Amber, contentColor = Color(0xFF141008))
-        ) {
-            Text("Сохранить")
+        OutlinedButton(onClick = onSave) {
+            Text("Сохранить", color = RpColors.TextPrimary)
+        }
+        if (onSaveAndRegen != null) {
+            Button(
+                onClick = onSaveAndRegen,
+                colors = ButtonDefaults.buttonColors(containerColor = RpColors.Amber, contentColor = Color(0xFF141008))
+            ) {
+                Text("Переиграть")
+            }
         }
     }
 }

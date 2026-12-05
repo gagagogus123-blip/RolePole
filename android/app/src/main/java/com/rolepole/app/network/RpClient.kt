@@ -170,7 +170,7 @@ object RpClient {
                 readTimeout = 90_000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("x-opencode-session", "rolepole-${story.id}")
+                setRequestProperty("x-opencode-session", "rolepole-${story.id}-r${story.sessionRevision}")
                 setRequestProperty("x-opencode-request", "req-${System.currentTimeMillis()}")
             }
 
@@ -325,23 +325,35 @@ object RpClient {
         }
     }
 
-    suspend fun analyzeTurnWithArchivist(story: RpStory, config: ApiConfig): MemoryAnalysisResult? {
+    suspend fun analyzeTurnWithArchivist(
+        story: RpStory,
+        config: ApiConfig,
+        rebuildFromScratch: Boolean = false
+    ): MemoryAnalysisResult? {
         if (!config.hasKey || !config.archivistEnabled || story.messages.isEmpty()) return null
 
-        val recent = story.messages.takeLast(6).joinToString("\n\n") { m ->
+        val msgSlice = if (rebuildFromScratch) {
+            story.messages.takeLast(config.contextMessages.coerceAtMost(40))
+        } else {
+            story.messages.takeLast(6)
+        }
+        val recent = msgSlice.joinToString("\n\n") { m ->
             "[${m.speaker.ifBlank { m.role }}]: ${m.content}"
         }
-        val currentFacts = if (story.memoryFacts.isEmpty()) "Пока пусто" else {
+        val currentFacts = if (rebuildFromScratch || story.memoryFacts.isEmpty()) {
+            "Пока пусто"
+        } else {
             story.memoryFacts.joinToString("\n") { "- $it" }
         }
 
         val sysPrompt = """
             Ты — Хроникёр (второй ИИ-аналитик), который ведёт долговременную память ролевой истории.
-            Твоя задача: обновить список ключевых фактов, отношений, симпатий, обещаний, имён новых персонажей и текущего состояния сцены на основе последних сообщений.
+            Твоя задача: обновить список ключевых фактов, отношений, симпатий, обещаний, имён новых персонажей и текущего состояния сцены на основе сообщений.
             Отвечай СТРОГО одним JSON-объектом без пояснений и без markdown:
             {"facts":["факт 1","факт 2"],"location":"текущая локация","time":"время/день","atmosphere":"атмосфера"}
             Правила:
-            - Сохраняй важные старые факты, обновляй изменившиеся, убирай дубли. Максимум 35 кратких, ёмких фактов.
+            - Если текущие сообщения противоречат старым фактам (например, пользователь исправил сцену), доверяй ТОЛЬКО текущим сообщениям и удаляй устаревшие факты.
+            - Сохраняй важные актуальные факты, убирай дубли. Максимум 35 кратких, ёмких фактов.
             - Для каждого знакомого персонажа фиксируй реалистичную стадию отношений/дистанцию (например: «шапочное знакомство», «спокойное приятельство», «появляется доверие», «симпатия»).
             - Если локация/время/атмосфера не изменились, оставь текущие.
         """.trimIndent()
@@ -355,13 +367,13 @@ object RpClient {
             ТЕКУЩИЕ ФАКТЫ:
             $currentFacts
 
-            ПОСЛЕДНИЕ СООБЩЕНИЯ:
+            СООБЩЕНИЯ:
             $recent
         """.trimIndent()
 
         val reply = callCompletionSingle(
             config = config,
-            sessionTag = "rolepole-archivist-${story.id}",
+            sessionTag = "rolepole-archivist-${story.id}-r${story.sessionRevision}",
             systemPrompt = sysPrompt,
             userPrompt = userPrompt,
             maxTokens = 1400

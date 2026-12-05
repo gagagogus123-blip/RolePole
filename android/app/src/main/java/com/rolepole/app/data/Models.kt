@@ -70,7 +70,10 @@ data class RpStory(
     val messages: List<RpMessage>,
     val memoryFacts: List<String> = emptyList(),
     val chronicleChapters: List<RpChronicleChapter> = emptyList(),
-    val archivedMessageCount: Int = 0
+    val archivedMessageCount: Int = 0,
+    val prevMemoryFacts: List<String> = emptyList(),
+    val prevScene: RpScene? = null,
+    val sessionRevision: Int = 1
 )
 
 data class RpStore(
@@ -451,7 +454,18 @@ object JsonCodec {
                     put("lengthPref", st.lengthPref)
                     put("authorsNote", st.authorsNote)
                     put("archivedMessageCount", st.archivedMessageCount)
+                    put("sessionRevision", st.sessionRevision)
                     put("memoryFacts", JSONArray().apply { st.memoryFacts.forEach { put(it) } })
+                    put("prevMemoryFacts", JSONArray().apply { st.prevMemoryFacts.forEach { put(it) } })
+                    if (st.prevScene != null) {
+                        put("prevScene", JSONObject().apply {
+                            put("location", st.prevScene.location)
+                            put("time", st.prevScene.time)
+                            put("atmosphere", st.prevScene.atmosphere)
+                            put("tension", st.prevScene.tension)
+                            put("notes", st.prevScene.notes)
+                        })
+                    }
                     put("chronicleChapters", JSONArray().apply {
                         st.chronicleChapters.forEach { ch ->
                             put(JSONObject().apply {
@@ -567,6 +581,20 @@ object JsonCodec {
             val factsArr = st.optJSONArray("memoryFacts") ?: JSONArray()
             val facts = (0 until factsArr.length()).map { j -> factsArr.getString(j) }
 
+            val prevFactsArr = st.optJSONArray("prevMemoryFacts") ?: JSONArray()
+            val prevFacts = (0 until prevFactsArr.length()).map { j -> prevFactsArr.getString(j) }
+
+            val prevScObj = st.optJSONObject("prevScene")
+            val prevScene = if (prevScObj != null) {
+                RpScene(
+                    location = prevScObj.optString("location", ""),
+                    time = prevScObj.optString("time", ""),
+                    atmosphere = prevScObj.optString("atmosphere", ""),
+                    tension = prevScObj.optInt("tension", 50),
+                    notes = prevScObj.optString("notes", "")
+                )
+            } else null
+
             val chapArr = st.optJSONArray("chronicleChapters") ?: JSONArray()
             val chapters = (0 until chapArr.length()).map { j ->
                 val ch = chapArr.getJSONObject(j)
@@ -598,7 +626,10 @@ object JsonCodec {
                 messages = msgs,
                 memoryFacts = facts,
                 chronicleChapters = chapters,
-                archivedMessageCount = st.optInt("archivedMessageCount", 0)
+                archivedMessageCount = st.optInt("archivedMessageCount", 0),
+                prevMemoryFacts = prevFacts,
+                prevScene = prevScene,
+                sessionRevision = st.optInt("sessionRevision", 1)
             )
         }.toMutableList()
 
