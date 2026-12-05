@@ -23,8 +23,8 @@ android {
         applicationId = "com.rolepole.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.2.6"
+        versionCode = 9
+        versionName = "0.2.7"
 
         buildConfigField("String", "OPENCODE_API_KEY", "\"$openCodeApiKey\"")
         buildConfigField("String", "GITHUB_REPO", "\"gagagogus123-blip/RolePole\"")
@@ -33,6 +33,10 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Подпись debug-ключом: релизы RolePole исторически ставятся поверх
+            // APK с сертификатом "Android Debug" (CN=Android, O=Android).
+            // Другой ключ сломает автообновление у уже установленных сборок.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
