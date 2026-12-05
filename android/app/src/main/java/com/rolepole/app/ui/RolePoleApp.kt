@@ -220,16 +220,18 @@ fun RolePoleApp(repo: Repository) {
     fun runAiTurn(action: String) {
         if (isGenerating) return
         autoFollow = true
-        val targetStoryId = activeStory.id
+        val targetStoryId = store.activeStoryId
+        val storySnapshot = store.stories.find { it.id == targetStoryId } ?: activeStory
+        val targetChar = store.characters.find { it.id == storySnapshot.characterId } ?: activeCharacter
+        val targetPersona = store.personas.find { it.id == storySnapshot.personaId } ?: activePersona
         val aiMsgId = "msg-${System.currentTimeMillis()}"
         val placeholder = RpMessage(
             id = aiMsgId,
             role = "assistant",
-            speaker = activeCharacter.name,
+            speaker = targetChar.name,
             content = "",
             timestampMs = System.currentTimeMillis()
         )
-        val storySnapshot = activeStory
         updateStoryById(targetStoryId, persist = true) { it.copy(messages = it.messages + placeholder) }
 
         activeJob = scope.launch {
@@ -237,8 +239,8 @@ fun RolePoleApp(repo: Repository) {
             try {
                 RpClient.streamReply(
                     story = storySnapshot,
-                    character = activeCharacter,
-                    persona = activePersona,
+                    character = targetChar,
+                    persona = targetPersona,
                     config = config,
                     action = action
                 ) { delta ->
@@ -275,23 +277,26 @@ fun RolePoleApp(repo: Repository) {
         val trimmed = composerText.trim()
         if (trimmed.isEmpty() || isGenerating) return
         autoFollow = true
+        val current = store.stories.find { it.id == store.activeStoryId } ?: activeStory
+        val currentPersona = store.personas.find { it.id == current.personaId } ?: activePersona
         val userMsg = RpMessage(
             id = "msg-${System.currentTimeMillis()}",
             role = "user",
-            speaker = activePersona.name,
+            speaker = currentPersona.name,
             content = trimmed,
             timestampMs = System.currentTimeMillis()
         )
         composerText = ""
-        updateActiveStory(persist = true) { it.copy(messages = it.messages + userMsg) }
+        updateStoryById(current.id, persist = true) { it.copy(messages = it.messages + userMsg) }
         runAiTurn("send")
     }
 
     fun regenerateLast() {
-        if (isGenerating || activeStory.messages.isEmpty()) return
-        val last = activeStory.messages.last()
+        val current = store.stories.find { it.id == store.activeStoryId } ?: return
+        if (isGenerating || current.messages.isEmpty()) return
+        val last = current.messages.last()
         if (last.role == "assistant") {
-            updateActiveStory(persist = true) { it.copy(messages = it.messages.dropLast(1)) }
+            updateStoryById(current.id, persist = true) { it.copy(messages = it.messages.dropLast(1)) }
         }
         runAiTurn("regenerate")
     }
