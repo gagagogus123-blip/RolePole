@@ -568,10 +568,18 @@ object JsonCodec {
                 )
             }
             val msgArr = st.optJSONArray("messages") ?: JSONArray()
+            // Дубли id роняли ленту Compose ("Key was already used") — чиним при загрузке.
+            val usedMsgIds = mutableSetOf<String>()
             val msgs = (0 until msgArr.length()).map { j ->
                 val m = msgArr.getJSONObject(j)
+                var msgId = m.getString("id")
+                if (!usedMsgIds.add(msgId)) {
+                    var k = 2
+                    while (!usedMsgIds.add("$msgId-dupe$k")) k++
+                    msgId = "$msgId-dupe$k"
+                }
                 RpMessage(
-                    id = m.getString("id"),
+                    id = msgId,
                     role = m.getString("role"),
                     speaker = m.optString("speaker", ""),
                     content = m.getString("content"),

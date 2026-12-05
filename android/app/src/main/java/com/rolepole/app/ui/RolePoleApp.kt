@@ -56,6 +56,11 @@ import java.util.*
 
 private enum class InspectorTab { SCENE, BOOK, LORE, API }
 
+// Раньше id был "msg-<миллисекунды>": два сообщения в одну миллисекунду
+// получали одинаковый ключ и валили LazyColumn в Compose.
+private val rpIdSeq = java.util.concurrent.atomic.AtomicLong(0)
+private fun newRpMessageId(): String = "msg-${System.currentTimeMillis()}-${rpIdSeq.incrementAndGet()}"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RolePoleApp(repo: Repository) {
@@ -230,7 +235,7 @@ fun RolePoleApp(repo: Repository) {
         val storySnapshot = store.stories.find { it.id == targetStoryId } ?: activeStory
         val targetChar = store.characters.find { it.id == storySnapshot.characterId } ?: activeCharacter
         val targetPersona = store.personas.find { it.id == storySnapshot.personaId } ?: activePersona
-        val aiMsgId = "msg-${System.currentTimeMillis()}"
+        val aiMsgId = newRpMessageId()
         val placeholder = RpMessage(
             id = aiMsgId,
             role = "assistant",
@@ -286,7 +291,7 @@ fun RolePoleApp(repo: Repository) {
         val current = store.stories.find { it.id == store.activeStoryId } ?: activeStory
         val currentPersona = store.personas.find { it.id == current.personaId } ?: activePersona
         val userMsg = RpMessage(
-            id = "msg-${System.currentTimeMillis()}",
+            id = newRpMessageId(),
             role = "user",
             speaker = currentPersona.name,
             content = trimmed,
