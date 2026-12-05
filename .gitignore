@@ -6,4 +6,5 @@ android/.idea/
 *.iml
 data/config.json
 RolePole.apk
+bench/
 .DS_Store
