@@ -105,6 +105,9 @@ fun RolePoleApp(repo: Repository) {
 
     var showInspectorSheet by remember { mutableStateOf(false) }
     var activeInspectorTab by remember { mutableStateOf(InspectorTab.SCENE) }
+    var showBagSheet by remember { mutableStateOf(false) }
+    var showPhoneSheet by remember { mutableStateOf(false) }
+    var showGamesSheet by remember { mutableStateOf(false) }
 
     var showNewStoryDialog by remember { mutableStateOf(false) }
     var showEditCharDialog by remember { mutableStateOf(false) }
@@ -382,7 +385,10 @@ fun RolePoleApp(repo: Repository) {
                     onOpenDirector = {
                         activeInspectorTab = InspectorTab.SCENE
                         showInspectorSheet = true
-                    }
+                    },
+                    onOpenBag = { showBagSheet = true },
+                    onOpenPhone = { showPhoneSheet = true },
+                    onOpenGames = { showGamesSheet = true }
                 )
             },
             bottomBar = {
@@ -566,6 +572,59 @@ fun RolePoleApp(repo: Repository) {
         }
     }
 
+    if (showBagSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showBagSheet = false },
+            containerColor = RpColors.Panel,
+            contentColor = RpColors.TextPrimary
+        ) {
+            InventorySheet(
+                story = activeStory,
+                onUpdate = { fn -> updateActiveStory(persist = true, transform = fn) },
+                onClose = { showBagSheet = false }
+            )
+        }
+    }
+
+    if (showPhoneSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showPhoneSheet = false },
+            containerColor = RpColors.Panel,
+            contentColor = RpColors.TextPrimary
+        ) {
+            PhoneSheet(
+                story = activeStory,
+                defaultContact = activeCharacter.name,
+                onUpdate = { fn -> updateActiveStory(persist = true, transform = fn) },
+                onSendToModel = { contact, transcript, done ->
+                    scope.launch {
+                        val reply = try {
+                            RpClient.generatePhoneReply(activeStory, contact, transcript, config)
+                        } catch (_: Exception) {
+                            null
+                        }
+                        done(reply)
+                    }
+                },
+                onClose = { showPhoneSheet = false }
+            )
+        }
+    }
+
+    if (showGamesSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showGamesSheet = false },
+            containerColor = RpColors.Panel,
+            contentColor = RpColors.TextPrimary
+        ) {
+            GamesSheet(
+                story = activeStory,
+                onUpdate = { fn -> updateActiveStory(persist = true, transform = fn) },
+                onClose = { showGamesSheet = false }
+            )
+        }
+    }
+
     if (showNewStoryDialog) {
         NewStoryDialog(
             characters = store.characters,
@@ -705,7 +764,10 @@ private fun MinimalTopBar(
     config: ApiConfig,
     isArchivistBusy: Boolean,
     onOpenDrawer: () -> Unit,
-    onOpenDirector: () -> Unit
+    onOpenDirector: () -> Unit,
+    onOpenBag: () -> Unit,
+    onOpenPhone: () -> Unit,
+    onOpenGames: () -> Unit
 ) {
     Surface(
         color = RpColors.HeaderBg,
@@ -745,6 +807,28 @@ private fun MinimalTopBar(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+
+                IconButton(onClick = onOpenGames) {
+                    Icon(Icons.Rounded.Casino, contentDescription = "Мини-игры", tint = RpColors.TextPrimary)
+                }
+                IconButton(onClick = onOpenPhone) {
+                    Box {
+                        Icon(Icons.Rounded.Phone, contentDescription = "Телефон", tint = RpColors.TextPrimary)
+                        val unread = story.phoneThreads.sumOf { it.unread }
+                        if (unread > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(RpColors.Crimson)
+                            )
+                        }
+                    }
+                }
+                IconButton(onClick = onOpenBag) {
+                    Icon(Icons.Rounded.Backpack, contentDescription = "Рюкзак", tint = RpColors.TextPrimary)
                 }
 
                 IconButton(onClick = onOpenDirector) {

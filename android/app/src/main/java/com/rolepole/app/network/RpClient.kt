@@ -3,6 +3,7 @@ package com.rolepole.app.network
 
 import com.rolepole.app.data.ApiConfig
 import com.rolepole.app.data.RpCharacter
+import com.rolepole.app.data.RpPhoneMsg
 import com.rolepole.app.data.RpChronicleChapter
 import com.rolepole.app.data.RpMessage
 import com.rolepole.app.data.RpPersona
@@ -154,6 +155,37 @@ object RpClient {
                 appendLine("[КАНОН МИРА — НЕ ПЕРЕПИСЫВАЕТСЯ]")
                 appendLine("Это установки, которые уже приняты в истории. Они действуют до тех пор, пока игрок прямо их не отменит. Ты не заменяешь их привычным дефолтом, не «забываешь» и не переигрываешь сцену так, будто их не было.")
                 story.canonFacts.forEach { appendLine("- $it") }
+            }
+            if (story.items.isNotEmpty()) {
+                appendLine()
+                appendLine("[РЮКЗАК ИГРОКА]")
+                appendLine("Эти вещи у персонажа игрока в руках или в сумке. Если игрок упоминает предмет — он у него есть, не теряй и не выдумывай вместо него другой.")
+                story.items.forEach { item ->
+                    val qty = if (item.qty > 1) " ×${item.qty}" else ""
+                    val note = if (item.note.isNotBlank()) " — ${item.note}" else ""
+                    appendLine("- ${item.name}$qty$note")
+                }
+            }
+            if (story.phoneThreads.isNotEmpty()) {
+                appendLine()
+                appendLine("[ТЕЛЕФОН ИГРОКА]")
+                appendLine("Личные сообщения, которые уже были. Персонаж может ответить на них в сцене, но не переписывай переписку заново.")
+                story.phoneThreads.forEach { t ->
+                    val last = t.messages.lastOrNull()
+                    if (last != null) {
+                        val who = if (last.fromMe) "игрок" else t.contact
+                        appendLine("- ${t.contact}: последнее от $who — ${last.text.take(120)}")
+                    }
+                }
+            }
+            appendLine()
+            appendLine("[СОСТОЯНИЕ]")
+            appendLine("Накал сцены: ${story.stats.drive}/100. Влияние игрока на персонажа: ${story.stats.leverage}/100. Подозрение окружающих: ${story.stats.suspicion}/100.")
+            appendLine("Держи это в поведении: чем выше накал — тем ближе и смелее персонаж; чем выше влияние — тем охотнее уступает; чем выше подозрение — тем осторожнее вокруг.")
+            if (story.gameFlags.isNotEmpty()) {
+                appendLine()
+                appendLine("[СОБЫТИЯ В МИРЕ]")
+                story.gameFlags.forEach { appendLine("- $it") }
             }
             if (activeLore.isNotEmpty()) {
                 appendLine()
@@ -534,6 +566,33 @@ object RpClient {
             summary = summary,
             coveredCount = slice.size
         )
+    }
+
+    suspend fun generatePhoneReply(
+        story: RpStory,
+        contact: String,
+        transcript: List<RpPhoneMsg>,
+        config: ApiConfig
+    ): String? {
+        if (!config.hasKey) return null
+        val dialog = transcript.joinToString("\n") { m ->
+            if (m.fromMe) "Игрок: ${m.text}" else "$contact: ${m.text}"
+        }
+        val sysPrompt = """
+            Ты ведёшь переписку в телефоне от лица персонажа «$contact» в истории «${story.title}».
+            Это вымышленный интерактивный роман 18+. Персонаж взрослый. Отвечай коротко, как живой человек в мессенджере: 1–3 предложения, живая речь, можно мат, флирт, раздражение, недосказанность — по характеру и по контексту сцены.
+            Не описывай действия в скобках, не пиши от лица игрока, не добавляй пояснений. Только текст сообщения.
+            Локация: ${story.scene.location}. Время: ${story.scene.time}.
+        """.trimIndent()
+        val userPrompt = "ПЕРЕПИСКА:\n$dialog\n\nОтветь как $contact."
+        val raw = callCompletionSingle(
+            config = config,
+            sessionTag = "rolepole-phone-${story.id}",
+            systemPrompt = sysPrompt,
+            userPrompt = userPrompt,
+            maxTokens = 260
+        ) ?: return null
+        return raw.trim().removeSurrounding("\"").take(600).ifBlank { null }
     }
 
     suspend fun testConnection(config: ApiConfig): Result<String> = withContext(Dispatchers.IO) {

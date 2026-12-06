@@ -75,7 +75,12 @@ data class RpStory(
     val prevScene: RpScene? = null,
     val sessionRevision: Int = 1,
     // Установки мира, которые нельзя забыть: «тут общие туалеты» и подобное.
-    val canonFacts: List<String> = emptyList()
+    val canonFacts: List<String> = emptyList(),
+    // Интерактивный слой: рюкзак, телефон, шкалы, флаги мини-игр.
+    val items: List<RpItem> = emptyList(),
+    val phoneThreads: List<RpPhoneThread> = emptyList(),
+    val stats: RpStats = RpStats(),
+    val gameFlags: List<String> = emptyList()
 )
 
 data class RpStore(
@@ -83,7 +88,7 @@ data class RpStore(
     val personas: List<RpPersona>,
     val characters: List<RpCharacter>,
     val stories: List<RpStory>,
-    val storeVersion: Int = 7
+    val storeVersion: Int = 8
 )
 
 data class ApiConfig(
@@ -200,6 +205,11 @@ object DefaultSeeds {
             ),
             memoryFacts = listOf(
                 "Рэн Такахаси перевёлся в класс 2-Б старшей школы Сакурагаока, только подошёл к воротам школы и ещё ни с кем не знаком."
+            ),
+            items = listOf(
+                RpItem("item-phone", "Телефон", 1, "дешёвый, с треснувшим стеклом"),
+                RpItem("item-wallet", "Кошелёк", 1, "проездной и немного наличных"),
+                RpItem("item-key", "Ключ от дома", 1, "")
             ),
             chronicleChapters = emptyList(),
             archivedMessageCount = 0
@@ -370,7 +380,7 @@ object DefaultSeeds {
             personas = personas,
             characters = characters,
             stories = stories,
-            storeVersion = 7
+            storeVersion = 8
         )
     }
 }
@@ -459,6 +469,10 @@ object JsonCodec {
                     put("sessionRevision", st.sessionRevision)
                     put("memoryFacts", JSONArray().apply { st.memoryFacts.forEach { put(it) } })
                     put("canonFacts", JSONArray().apply { st.canonFacts.forEach { put(it) } })
+                    put("items", GameJson.encodeItems(st.items))
+                    put("phoneThreads", GameJson.encodeThreads(st.phoneThreads))
+                    put("stats", GameJson.encodeStats(st.stats))
+                    put("gameFlags", JSONArray().apply { st.gameFlags.forEach { put(it) } })
                     put("prevMemoryFacts", JSONArray().apply { st.prevMemoryFacts.forEach { put(it) } })
                     if (st.prevScene != null) {
                         put("prevScene", JSONObject().apply {
@@ -640,6 +654,12 @@ object JsonCodec {
                 messages = msgs,
                 memoryFacts = facts,
                 canonFacts = canon,
+                items = GameJson.decodeItems(st.optJSONArray("items")),
+                phoneThreads = GameJson.decodeThreads(st.optJSONArray("phoneThreads")),
+                stats = GameJson.decodeStats(st.optJSONObject("stats")),
+                gameFlags = st.optJSONArray("gameFlags")?.let { arr ->
+                    (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+                } ?: emptyList(),
                 chronicleChapters = chapters,
                 archivedMessageCount = st.optInt("archivedMessageCount", 0),
                 prevMemoryFacts = prevFacts,
@@ -697,7 +717,7 @@ object JsonCodec {
             personas = personas,
             characters = characters,
             stories = stories,
-            storeVersion = 7
+            storeVersion = 8
         )
     }
 }
