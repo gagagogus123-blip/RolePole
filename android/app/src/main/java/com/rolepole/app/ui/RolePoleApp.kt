@@ -403,6 +403,7 @@ fun RolePoleApp(repo: Repository) {
                 )
             },
             bottomBar = {
+                Box(modifier = Modifier.imePadding()) {
                 MinimalComposerDock(
                     text = composerText,
                     onTextChange = { composerText = it },
@@ -419,6 +420,7 @@ fun RolePoleApp(repo: Repository) {
                     onStop = { stopGeneration() },
                     onSend = { sendUserTurn() }
                 )
+                }
             }
         ) { innerPadding ->
             Box(

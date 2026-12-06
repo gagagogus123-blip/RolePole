@@ -1,4 +1,4 @@
-﻿// android/app/src/main/java/com/rolepole/app/ui/GameSheets.kt
+// android/app/src/main/java/com/rolepole/app/ui/GameSheets.kt
 package com.rolepole.app.ui
 
 import androidx.compose.foundation.BorderStroke
@@ -188,6 +188,7 @@ fun PhoneSheet(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .imePadding()
             .padding(horizontal = 16.dp)
             .padding(bottom = 24.dp)
     ) {
