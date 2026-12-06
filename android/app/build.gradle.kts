@@ -1,4 +1,4 @@
-﻿// android/app/build.gradle.kts
+// android/app/build.gradle.kts
 import java.util.Properties
 
 plugins {
@@ -24,7 +24,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 17
-        versionName = "0.5.2"
+        versionName = "0.5.3"
 
         buildConfigField("String", "OPENCODE_API_KEY", "\"$openCodeApiKey\"")
         buildConfigField("String", "GITHUB_REPO", "\"gagagogus123-blip/RolePole\"")

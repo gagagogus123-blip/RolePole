@@ -1,4 +1,4 @@
-﻿// android/app/src/main/java/com/rolepole/app/world/WorldModel.kt
+// android/app/src/main/java/com/rolepole/app/world/WorldModel.kt
 package com.rolepole.app.world
 
 import kotlin.math.abs
@@ -145,7 +145,7 @@ object Physics {
     const val PLAYER_SPEED = 260f
     const val NPC_SPEED = 70f
     const val RADIUS = 18f
-    const val INTERACT_DIST = 120f
+    const val INTERACT_DIST = 240f
 
     fun moveWithCollision(
         x: Float,
@@ -182,6 +182,8 @@ object Physics {
         for (npc in state.npcs) {
             if (npc.floor != state.floor) continue
             if (System.currentTimeMillis() < npc.koUntil) continue
+            // рядом с игроком персонаж останавливается и смотрит
+            if (!npc.grabbed && dist(state.playerX, state.playerY, npc.x, npc.y) < 260f) continue
             if (npc.grabbed) {
                 // держим рядом с игроком
                 val ang = kotlin.math.atan2(state.playerY - npc.y, state.playerX - npc.x)
