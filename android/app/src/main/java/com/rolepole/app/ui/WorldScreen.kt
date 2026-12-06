@@ -405,6 +405,7 @@ private fun Joystick(modifier: Modifier = Modifier, onChange: (Offset) -> Unit) 
 @Composable
 private fun WorldCanvas(world: WorldState, floor: Int, tick: Int, playerHp: Int) {
     Canvas(modifier = Modifier.fillMaxSize()) {
+        val frame = tick
         val camX = world.playerX
         val camY = world.playerY
         val scale = 1f
@@ -510,7 +511,7 @@ private fun WorldCanvas(world: WorldState, floor: Int, tick: Int, playerHp: Int)
         drawCircle(Color(0x33000000), radius = 24f, center = Offset(px, py + 9f))
         drawCircle(
             color = if (swing) Color(0xFFF3B45C) else Color(0xFF8FC7FF),
-            radius = 19f,
+            radius = 19f + (frame % 40) * 0.03f,
             center = Offset(px, py)
         )
         drawCircle(Color(0xCC0C0D12), radius = 3.5f, center = Offset(px - 6f, py - 3f))
@@ -726,6 +727,7 @@ private fun NpcDialog(
 
 
 
+
 // ---------------------------------------------------------------- СЕКС-МИНИ-ИГРА
 
 @Composable
@@ -746,22 +748,17 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
         }
     }
 
-    var slotY by remember { mutableStateOf(0.34f) }
-    var shaftY by remember { mutableStateOf(0.86f) }
-    var inserted by remember { mutableStateOf(false) }
-    var holding by remember { mutableStateOf(false) }
+    // Щель закреплена. Ход — только у стержня: вставить и вытащить.
+    val slotY = 0.42f
+    var shaftY by remember { mutableStateOf(0.88f) }
     var level by remember { mutableStateOf(0f) }
+    var cycles by remember { mutableStateOf(0) }
+    var inside by remember { mutableStateOf(false) }
+    var wasInside by remember { mutableStateOf(false) }
+    var insertedOnce by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
-    var lastBeat by remember { mutableStateOf(0L) }
-    var beatPulse by remember { mutableStateOf(0f) }
-    var strokes by remember { mutableStateOf(0) }
-    var perfect by remember { mutableStateOf(0) }
-    var miss by remember { mutableStateOf(false) }
-    var thrustPhase by remember { mutableStateOf(0f) }
-
-    val tolerance = 0.18f
-    val depth = (1f - kotlin.math.abs(shaftY - slotY) / tolerance).coerceIn(0f, 1f)
-    val aligned = depth > 0.7f
+    var pulse by remember { mutableStateOf(0f) }
+    var lastBuzz by remember { mutableStateOf(0L) }
 
     LaunchedEffect(Unit) {
         var last = System.nanoTime()
@@ -771,50 +768,36 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
                 last = now
                 if (finished) return@withFrameNanos
 
-                // цель дышит и слегка уходит
-                slotY = (0.34f +
-                    kotlin.math.sin(now / 1_000_000_000f * 0.7f) * 0.12f +
-                    kotlin.math.sin(now / 1_000_000_000f * 1.9f) * 0.04f
-                ).coerceIn(0.2f, 0.62f)
-
-                // авто-вход, когда навёл точно
-                if (!inserted && depth > 0.82f) {
-                    inserted = true
-                    buzz(70, 210)
-                }
-
-                beatPulse = (beatPulse - dt * 3f).coerceAtLeast(0f)
-                thrustPhase += dt * (4f + level * 8f)
-
-                val nowMs = System.currentTimeMillis()
-                if (inserted && holding) {
-                    val speed = 0.26f + depth * 0.42f + level * 0.18f
-                    level = (level + dt * speed).coerceAtMost(1f)
-                    strokes++
-
-                    // пульс: раз в ~520 мс. Держишь во время пульса — бонус, пропустил — штраф.
-                    if (nowMs - lastBeat > 520L) {
-                        lastBeat = nowMs
-                        beatPulse = 1f
-                        level = (level + 0.035f).coerceAtMost(1f)
-                        perfect++
-                        val amp = (120 + level * 130).toInt()
-                        buzz(34, amp)
-                    }
-
-                    if (level >= 1f) {
-                        finished = true
-                        buzz(800, 255)
-                    }
-                } else {
-                    level = (level - dt * 0.14f).coerceAtLeast(0f)
-                    if (nowMs - lastBeat > 900L) {
-                        lastBeat = nowMs
-                        if (inserted) level = (level - 0.02f).coerceAtLeast(0f)
-                    }
-                }
+                pulse = (pulse - dt * 2.2f).coerceAtLeast(0f)
+                level = (level - dt * 0.05f).coerceAtLeast(0f)
+                if (level >= 1f) finished = true
             }
         }
+    }
+
+    // Считаем вход/выход по позиции головки.
+    fun registerPosition(newY: Float) {
+        val headY = newY
+        val isNowInside = headY <= slotY + 0.06f
+        if (isNowInside && !inside) {
+            inside = true
+            insertedOnce = true
+            val nowMs = System.currentTimeMillis()
+            if (nowMs - lastBuzz > 60) {
+                lastBuzz = nowMs
+                buzz(28, 120 + (level * 120).toInt())
+            }
+        } else if (!isNowInside && inside) {
+            inside = false
+            if (headY >= slotY + 0.16f) {
+                // полный цикл: вошёл и вышел
+                cycles++
+                level = (level + 0.09f).coerceAtMost(1f)
+                pulse = 1f
+                buzz(36, 180 + (level * 60).toInt())
+            }
+        }
+        wasInside = isNowInside
     }
 
     Box(
@@ -829,9 +812,9 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
             border = androidx.compose.foundation.BorderStroke(1.dp, RpColors.BorderAmber),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp)
+                .padding(10.dp)
         ) {
-            Column(modifier = Modifier.padding(14.dp)) {
+            Column(modifier = Modifier.padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
@@ -840,228 +823,221 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
                             .background(Color(npc.palette))
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text("Близость · " + npc.name, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Близость · " + npc.name, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
                 Text(
-                    if (!inserted) "Веди по телу и попади в щель — вход сработает сам."
-                    else "Держи ритм: жми в такт пульсу, шкала растёт быстрее.",
-                    fontSize = 12.sp,
+                    if (!insertedOnce) "Тяни вверх — войди."
+                    else "Вставляй и вытаскивай — каждый полный ход наполняет шкалу.",
+                    fontSize = 11.5.sp,
                     color = RpColors.TextMuted
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
 
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(300.dp)
+                        .weight(1f, fill = false)
+                        .heightIn(min = 340.dp, max = 480.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color(0xFF141826), Color(0xFF0C0F16))
+                                listOf(Color(0xFF171B28), Color(0xFF0B0E14))
                             )
                         )
-                        .pointerInput(inserted, finished) {
-                            if (inserted || finished) return@pointerInput
+                        .pointerInput(finished) {
+                            if (finished) return@pointerInput
                             detectDragGestures { change, drag ->
                                 change.consume()
-                                shaftY = (shaftY + drag.y / size.height.toFloat()).coerceIn(0.12f, 0.9f)
+                                val ny = (shaftY + drag.y / size.height.toFloat()).coerceIn(0.10f, 0.95f)
+                                shaftY = ny
+                                registerPosition(ny)
                             }
                         }
                 ) {
                     Canvas(Modifier.fillMaxSize()) {
                         val w = size.width
                         val h = size.height
-
-                        // ——— тело: бёдра и лобок
-                        val hipCenter = Offset(w * 0.40f, h * 0.5f)
-                        drawOval(
-                            color = Color(npc.palette).copy(alpha = 0.13f),
-                            topLeft = Offset(hipCenter.x - w * 0.20f, hipCenter.y - h * 0.36f),
-                            size = Size(w * 0.40f, h * 0.72f)
-                        )
-                        drawOval(
-                            color = Color(0x33FFD7C2),
-                            topLeft = Offset(hipCenter.x - w * 0.15f, hipCenter.y - h * 0.30f),
-                            size = Size(w * 0.30f, h * 0.60f)
-                        )
-
-                        // ——— вульва
+                        val cx = w * 0.5f
                         val cy = h * slotY
-                        val cx = w * 0.40f
 
+                        // ——— тело
+                        drawOval(
+                            color = Color(0x1FFFFFFF),
+                            topLeft = Offset(cx - w * 0.34f, h * 0.04f),
+                            size = Size(w * 0.68f, h * 0.92f)
+                        )
+                        drawOval(
+                            color = Color(npc.palette).copy(alpha = 0.10f),
+                            topLeft = Offset(cx - w * 0.28f, h * 0.09f),
+                            size = Size(w * 0.56f, h * 0.82f)
+                        )
+                        // тень под бёдрами
+                        drawOval(
+                            color = Color(0x33000000),
+                            topLeft = Offset(cx - w * 0.26f, h * 0.18f),
+                            size = Size(w * 0.52f, h * 0.66f)
+                        )
+
+                        // ——— вульва (крупно, неподвижно)
+                        val outerRx = 74f
+                        val outerRy = 96f
                         // большие губы
                         drawOval(
-                            color = Color(0xFFC97F86),
-                            topLeft = Offset(cx - 34f, cy - 46f),
-                            size = Size(68f, 92f)
+                            color = Color(0xFFB2656E),
+                            topLeft = Offset(cx - outerRx, cy - outerRy),
+                            size = Size(outerRx * 2f, outerRy * 2f)
                         )
                         drawOval(
-                            color = Color(0xFFB0656F),
-                            topLeft = Offset(cx - 34f, cy - 46f),
-                            size = Size(68f, 92f),
-                            style = Stroke(width = 1.5f)
+                            color = Color(0xFF8C4A55),
+                            topLeft = Offset(cx - outerRx, cy - outerRy),
+                            size = Size(outerRx * 2f, outerRy * 2f),
+                            style = Stroke(width = 3f)
+                        )
+                        // мягкий блик сверху
+                        drawOval(
+                            color = Color(0x33FFD9DE),
+                            topLeft = Offset(cx - outerRx * 0.8f, cy - outerRy * 0.9f),
+                            size = Size(outerRx * 1.1f, outerRy * 0.8f)
                         )
                         // малые губы
                         drawOval(
-                            color = Color(0xFFE5A3AA),
-                            topLeft = Offset(cx - 22f, cy - 34f),
-                            size = Size(44f, 68f)
+                            color = Color(0xFFE3A0A8),
+                            topLeft = Offset(cx - 42f, cy - 66f),
+                            size = Size(84f, 132f)
+                        )
+                        drawOval(
+                            color = Color(0xFFF3C0C6),
+                            topLeft = Offset(cx - 30f, cy - 52f),
+                            size = Size(60f, 104f)
                         )
                         // клитор
-                        drawCircle(Color(0xFFF2B7BC), radius = 7f, center = Offset(cx, cy - 36f))
+                        drawCircle(Color(0xFFF7C9CE), radius = 11f, center = Offset(cx, cy - 62f))
+                        drawCircle(Color(0x66F7C9CE), radius = 18f, center = Offset(cx, cy - 62f))
+
                         // вход
                         drawOval(
-                            color = Color(0xFF3A1620),
-                            topLeft = Offset(cx - 11f, cy - 16f),
-                            size = Size(22f, 40f)
+                            color = Color(0xFF35121C),
+                            topLeft = Offset(cx - 20f, cy - 24f),
+                            size = Size(40f, 66f)
                         )
-                        // влага/блеск
                         drawOval(
-                            color = Color(0x66FFE1EA),
-                            topLeft = Offset(cx - 16f, cy + 6f),
-                            size = Size(10f, 16f)
+                            color = Color(0xFF5C2230),
+                            topLeft = Offset(cx - 15f, cy - 17f),
+                            size = Size(30f, 50f)
                         )
+                        // влага
+                        drawOval(
+                            color = Color(0x77FFE3EC),
+                            topLeft = Offset(cx - 26f, cy + 18f),
+                            size = Size(14f, 22f)
+                        )
+                        drawOval(
+                            color = Color(0x55FFE3EC),
+                            topLeft = Offset(cx + 12f, cy + 8f),
+                            size = Size(9f, 15f)
+                        )
+
+                        val glow = if (inside) 0.9f else 0.35f
                         drawCircle(
-                            color = if (aligned) RpColors.Emerald.copy(alpha = 0.55f) else Color(0x44F48FB1),
-                            radius = 40f,
+                            color = RpColors.Crimson.copy(alpha = glow * 0.45f),
+                            radius = 52f + pulse * 12f + level * 18f,
                             center = Offset(cx, cy),
-                            style = Stroke(width = if (aligned) 3.5f else 1.5f)
+                            style = Stroke(width = 2.5f + pulse * 2f)
                         )
-                        if (inserted) {
-                            drawCircle(
-                                color = Color(0x44F2B7BC),
-                                radius = 26f + level * 34f + beatPulse * 8f,
-                                center = Offset(cx, cy),
-                                style = Stroke(width = 2f)
-                            )
-                        }
 
-                        // ——— стержень
+                        // ——— стержень (крупный, движется)
                         val sy = h * shaftY
-                        val topY = sy - 66f
-                        val bottomY = sy + 58f
+                        val shaftW = 44f
+                        val shaftTop = sy - 120f
+                        val shaftBottom = sy + 96f
 
+                        // тень
+                        drawRoundRect(
+                            color = Color(0x44000000),
+                            topLeft = Offset(cx - shaftW / 2f + 6f, shaftTop + 26f),
+                            size = Size(shaftW, shaftBottom - shaftTop - 26f),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(shaftW / 2f, shaftW / 2f)
+                        )
                         // ствол
                         drawRoundRect(
-                            color = Color(0xFFE9D9C6),
-                            topLeft = Offset(cx - 12f, topY + 18f),
-                            size = Size(24f, (bottomY - topY) - 18f),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(12f, 12f)
+                            color = Color(0xFFE7D3BE),
+                            topLeft = Offset(cx - shaftW / 2f, shaftTop + 30f),
+                            size = Size(shaftW, shaftBottom - shaftTop - 30f),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(shaftW / 2f, shaftW / 2f)
+                        )
+                        // объём справа
+                        drawRoundRect(
+                            color = Color(0x33B08768),
+                            topLeft = Offset(cx + 4f, shaftTop + 34f),
+                            size = Size(shaftW / 2f - 6f, shaftBottom - shaftTop - 44f),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(shaftW / 4f, shaftW / 4f)
                         )
                         // головка
                         drawOval(
-                            color = Color(0xFFE08C8C),
-                            topLeft = Offset(cx - 15f, topY - 4f),
-                            size = Size(30f, 40f)
+                            color = Color(0xFFDE8A8C),
+                            topLeft = Offset(cx - shaftW / 2f - 3f, shaftTop),
+                            size = Size(shaftW + 6f, 62f)
+                        )
+                        drawOval(
+                            color = Color(0x55FFE0E3),
+                            topLeft = Offset(cx - shaftW / 2f + 4f, shaftTop + 8f),
+                            size = Size(shaftW * 0.6f, 22f)
                         )
                         // уретра
                         drawOval(
-                            color = Color(0xFF7C3B45),
-                            topLeft = Offset(cx - 3f, topY + 6f),
-                            size = Size(6f, 11f)
+                            color = Color(0xFF7A3540),
+                            topLeft = Offset(cx - 4f, shaftTop + 12f),
+                            size = Size(8f, 14f)
                         )
                         // вены
-                        drawLine(Color(0x33B5756F), Offset(cx - 7f, topY + 46f), Offset(cx - 4f, sy + 40f), 2f)
-                        drawLine(Color(0x33B5756F), Offset(cx + 7f, topY + 52f), Offset(cx + 5f, sy + 44f), 2f)
+                        drawLine(Color(0x44A9705F), Offset(cx - 10f, shaftTop + 70f), Offset(cx - 6f, shaftBottom - 18f), 3f)
+                        drawLine(Color(0x44A9705F), Offset(cx + 11f, shaftTop + 84f), Offset(cx + 7f, shaftBottom - 26f), 2.5f)
                         // основание
                         drawOval(
-                            color = Color(0xFFC9907F),
-                            topLeft = Offset(cx - 20f, bottomY - 16f),
-                            size = Size(40f, 26f)
+                            color = Color(0xFFC08A78),
+                            topLeft = Offset(cx - shaftW / 2f - 4f, shaftBottom - 22f),
+                            size = Size(shaftW + 8f, 40f)
                         )
 
-                        if (inserted) {
-                            // движение внутрь
-                            val p = (kotlin.math.sin(thrustPhase) * 0.5f + 0.5f)
-                            drawCircle(
-                                color = Color(0x33FFD7C2),
-                                radius = 18f + p * 14f,
-                                center = Offset(cx, h * slotY + 10f)
-                            )
-                        }
-
-                        // ——— шкала справа
-                        val barX = w - 30f
+                        // ——— шкала
+                        val barX = w - 24f
                         drawRoundRect(
                             color = Color(0xFF1C202D),
-                            topLeft = Offset(barX, h * 0.09f),
-                            size = Size(13f, h * 0.82f),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(7f, 7f)
+                            topLeft = Offset(barX, h * 0.07f),
+                            size = Size(12f, h * 0.86f),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f, 6f)
                         )
-                        val fillH = h * 0.82f * level
+                        val fillH = h * 0.86f * level
                         drawRoundRect(
                             color = if (level > 0.85f) RpColors.Crimson else RpColors.Amber,
-                            topLeft = Offset(barX, h * 0.09f + (h * 0.82f - fillH)),
-                            size = Size(13f, fillH),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(7f, 7f)
-                        )
-                        // пульс на шкале
-                        drawCircle(
-                            color = Color(0x66F48FB1),
-                            radius = 5f + beatPulse * 9f,
-                            center = Offset(barX + 6.5f, h * 0.09f + (h * 0.82f - fillH))
+                            topLeft = Offset(barX, h * 0.07f + (h * 0.86f - fillH)),
+                            size = Size(12f, fillH),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f, 6f)
                         )
                     }
                 }
 
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text(
-                        "глубина ${(depth * 100).toInt()}%",
-                        fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, color = RpColors.TextSecondary
-                    )
-                    Text(
-                        "шкала ${(level * 100).toInt()}%",
-                        fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, color = RpColors.Amber
-                    )
-                    Text(
-                        "такт $perfect",
-                        fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, color = RpColors.Crimson
-                    )
+                    Text("ходы $cycles", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = RpColors.TextSecondary)
+                    Text("шкала ${(level * 100).toInt()}%", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = RpColors.Amber)
+                    Text(if (inside) "внутри" else "снаружи", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = RpColors.Crimson)
                 }
 
                 Spacer(Modifier.height(10.dp))
-                if (!inserted) {
+                if (!finished) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            if (aligned) "Готово — веди глубже" else "Ищи щель",
-                            fontSize = 12.sp,
-                            color = if (aligned) RpColors.Emerald else RpColors.TextMuted,
+                            if (!insertedOnce) "Веди головку вверх, к щели" else "Качай: вставить — вытащить",
+                            fontSize = 11.5.sp,
+                            color = RpColors.TextMuted,
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedButton(onClick = onCancel) { Text("Стоп") }
                     }
-                } else if (!finished) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(52.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (holding) RpColors.Crimson else RpColors.Amber)
-                                .pointerInput(Unit) {
-                                    detectTapGestures(
-                                        onPress = {
-                                            holding = true
-                                            tryAwaitRelease()
-                                            holding = false
-                                        }
-                                    )
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                if (holding) "ВПЕРЁД" else "Держать",
-                                color = Color(0xFF151008),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
-                            )
-                        }
-                        OutlinedButton(onClick = onCancel) { Text("Стоп") }
-                    }
                 } else {
                     Button(
-                        onClick = { onDone(if (level >= 1f) 5 else 3) },
+                        onClick = { onDone(if (cycles >= 6) 5 else 3) },
                         colors = ButtonDefaults.buttonColors(containerColor = RpColors.Amber, contentColor = Color(0xFF151008)),
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Дальше — сцена") }
