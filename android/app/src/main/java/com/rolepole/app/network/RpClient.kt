@@ -1,4 +1,4 @@
-﻿// android/app/src/main/java/com/rolepole/app/network/RpClient.kt
+// android/app/src/main/java/com/rolepole/app/network/RpClient.kt
 package com.rolepole.app.network
 
 import com.rolepole.app.data.ApiConfig
@@ -301,11 +301,13 @@ object RpClient {
                 payload.put("messages", msgs)
             } else {
                 conn.setRequestProperty("Authorization", "Bearer ${config.apiKey.trim()}")
+                val storyMode = story.id == "story-mahou"
                 payload.put("model", config.model.trim())
                 payload.put("temperature", config.temperature.toDouble())
-                payload.put("max_tokens", config.maxTokens)
+                payload.put("max_tokens", if (storyMode) maxOf(config.maxTokens, 4000) else config.maxTokens)
                 payload.put("stream", true)
-                payload.put("thinking", false)
+                // Сюжетный режим: даём модели думать, иначе она теряет план серии.
+                payload.put("thinking", storyMode)
                 val msgs = JSONArray()
                 msgs.put(JSONObject().apply {
                     put("role", "system")
