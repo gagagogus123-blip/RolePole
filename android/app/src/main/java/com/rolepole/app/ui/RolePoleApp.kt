@@ -108,6 +108,7 @@ fun RolePoleApp(repo: Repository) {
     var showBagSheet by remember { mutableStateOf(false) }
     var showPhoneSheet by remember { mutableStateOf(false) }
     var showGamesSheet by remember { mutableStateOf(false) }
+    var showWorld by remember { mutableStateOf(false) }
 
     var showNewStoryDialog by remember { mutableStateOf(false) }
     var showEditCharDialog by remember { mutableStateOf(false) }
@@ -135,6 +136,15 @@ fun RolePoleApp(repo: Repository) {
     }
     val characterHighlights = remember(activeStory.lorebook, activeCharacter, activePersona) {
         buildCharacterHighlights(activeStory, activeCharacter, activePersona)
+    }
+
+    if (showWorld) {
+        WorldScreen(
+            config = config,
+            playerName = activePersona.name,
+            onExit = { showWorld = false }
+        )
+        return
     }
 
     fun updateStoryById(storyId: String, persist: Boolean = true, transform: (RpStory) -> RpStory) {
@@ -388,7 +398,8 @@ fun RolePoleApp(repo: Repository) {
                     },
                     onOpenBag = { showBagSheet = true },
                     onOpenPhone = { showPhoneSheet = true },
-                    onOpenGames = { showGamesSheet = true }
+                    onOpenGames = { showGamesSheet = true },
+                    onOpenWorld = { showWorld = true }
                 )
             },
             bottomBar = {
@@ -767,7 +778,8 @@ private fun MinimalTopBar(
     onOpenDirector: () -> Unit,
     onOpenBag: () -> Unit,
     onOpenPhone: () -> Unit,
-    onOpenGames: () -> Unit
+    onOpenGames: () -> Unit,
+    onOpenWorld: () -> Unit
 ) {
     Surface(
         color = RpColors.HeaderBg,
@@ -809,6 +821,9 @@ private fun MinimalTopBar(
                     )
                 }
 
+                IconButton(onClick = onOpenWorld) {
+                    Icon(Icons.Rounded.Explore, contentDescription = "Мир", tint = RpColors.TextPrimary)
+                }
                 IconButton(onClick = onOpenGames) {
                     Icon(Icons.Rounded.Casino, contentDescription = "Мини-игры", tint = RpColors.TextPrimary)
                 }

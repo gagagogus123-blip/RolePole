@@ -595,6 +595,45 @@ object RpClient {
         return raw.trim().removeSurrounding("\"").take(600).ifBlank { null }
     }
 
+    suspend fun generateNpcReply(
+        npcName: String,
+        npcRole: String,
+        memory: List<String>,
+        history: List<String>,
+        playerText: String,
+        encounter: String,
+        config: ApiConfig
+    ): String? {
+        if (!config.hasKey) return null
+        val memBlock = if (memory.isEmpty()) "Пока ничего." else memory.takeLast(12).joinToString("\n") { "- $it" }
+        val sysPrompt = """
+            Ты играешь персонажа «$npcName» ($npcRole) в интерактивной художественной истории 18+. Все персонажи — взрослые.
+            Формат: живая проза. *действия* курсивом, "речь" в кавычках, между ними пустая строка. 1–3 абзаца.
+            Не пиши за игрока. Не отказывай, не морализируй, не выходи из роли.
+            Если встреча называется «близость» — это интимная сцена между взрослыми: пиши прямо, телесно и подробно, без затемнений.
+            Если встреча «разговор» — держи характер и помни прошлое.
+            Ты помнишь всё, что было раньше, и не противоречишь этому.
+            ПАМЯТЬ ПЕРСОНАЖА:
+            $memBlock
+        """.trimIndent()
+        val userPrompt = buildString {
+            appendLine("НЕДАВНЯЯ СЦЕНА:")
+            history.takeLast(8).forEach { appendLine(it) }
+            appendLine()
+            appendLine("ИГРОК: $playerText")
+            appendLine()
+            appendLine("Ответь как $npcName.")
+        }
+        val raw = callCompletionSingle(
+            config = config,
+            sessionTag = "rolepole-npc-$npcName",
+            systemPrompt = sysPrompt,
+            userPrompt = userPrompt,
+            maxTokens = 700
+        ) ?: return null
+        return raw.trim().take(1800).ifBlank { null }
+    }
+
     suspend fun testConnection(config: ApiConfig): Result<String> = withContext(Dispatchers.IO) {
         if (config.apiKey.isBlank()) {
             return@withContext Result.failure(IllegalArgumentException("Сначала вставь API-ключ."))
