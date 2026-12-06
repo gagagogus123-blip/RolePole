@@ -398,8 +398,8 @@ fun RolePoleApp(repo: Repository) {
                     },
                     onOpenBag = { showBagSheet = true },
                     onOpenPhone = { showPhoneSheet = true },
-                    onOpenGames = { showGamesSheet = true },
-                    onOpenWorld = { showWorld = true }
+                    onOpenGames = {},
+                    onOpenWorld = {}
                 )
             },
             bottomBar = {
@@ -823,12 +823,7 @@ private fun MinimalTopBar(
                     )
                 }
 
-                IconButton(onClick = onOpenWorld) {
-                    Icon(Icons.Rounded.Explore, contentDescription = "Мир", tint = RpColors.TextPrimary)
-                }
-                IconButton(onClick = onOpenGames) {
-                    Icon(Icons.Rounded.Casino, contentDescription = "Мини-игры", tint = RpColors.TextPrimary)
-                }
+                // Мир и мини-игры отключены: сейчас идёт сюжетный режим.
                 IconButton(onClick = onOpenPhone) {
                     Box {
                         Icon(Icons.Rounded.Phone, contentDescription = "Телефон", tint = RpColors.TextPrimary)

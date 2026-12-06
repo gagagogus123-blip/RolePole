@@ -1,4 +1,4 @@
-﻿// android/app/src/main/java/com/rolepole/app/data/Models.kt
+// android/app/src/main/java/com/rolepole/app/data/Models.kt
 package com.rolepole.app.data
 
 import com.rolepole.app.BuildConfig
@@ -88,7 +88,7 @@ data class RpStore(
     val personas: List<RpPersona>,
     val characters: List<RpCharacter>,
     val stories: List<RpStory>,
-    val storeVersion: Int = 8
+    val storeVersion: Int = 9
 )
 
 data class ApiConfig(
@@ -216,6 +216,105 @@ object DefaultSeeds {
         )
     }
 
+    fun mahouPersona() = RpPersona(
+        id = "persona-kai",
+        name = "Кай Мори",
+        subtitle = "Выпускной курс · 2-Б · новенький",
+        appearance = "Высокий парень в расстёгнутом тёмном пиджаке поверх белой рубашки, рукава закатаны до локтя, на костяшках сбитые следы старых драк, взгляд тяжёлый и внимательный.",
+        bio = "Перевёлся в 2-Б две недели назад после того, как вылетел из прошлой школы за драку. Держится в стороне, ни с кем не сближается, но замечает всё. Уже понял: здесь есть девочка, которую травят каждый день, и весь класс делает вид, что не видит."
+    )
+
+    fun mahouCharacter(): RpCharacter {
+        val greeting = "*После шестого урока коридор второго этажа почти пуст — только гул ламп и запах мокрой тряпки из подсобки. Ты выходишь из класса последним, с рюкзаком на одном плече, и слышишь за поворотом приглушённый смех и короткий вскрик, который тут же обрывают.*\n\n*У двери раздевалки, у самой стены, стоит Ая Асагири. Пиджак на её плече разорван по шву, волосы растрёпаны, на щеке красный след от ладони. Сарина Сидзукуме держит её за подбородок, разворачивая лицо к телефону — Эрика снимает, и обе смеются так, будто всё это шутка. Между пальцев Сарины раскрыты ножницы.*\n\n*На тебя никто не смотрит. Пока никто.*"
+        return RpCharacter(
+            id = "char-mahou-aya",
+            name = "Ая Асагири",
+            role = "2-Б · та, кого травят",
+            glyph = "АА",
+            accentHex = 0xFFC96F8A,
+            personality = "Забитая, тихая, привыкла терпеть молча. Считает, что заслуживает всё это. Внутри — сломанное, но живое сопротивление, которое однажды переломит её.",
+            systemPrompt = "Ты ведёшь жестокую психологическую историю по мотивам «Сайта Волшебниц» (Mahou Shoujo Site). Все персонажи — старшеклассники, совершеннолетние. Игрок — парень по имени Кай, новенький в классе 2-Б, который сначала наблюдает со стороны.\n\nМир и канон: Ая Асагири — тихая девочка, которую каждый день избивают и унижают одноклассницы. Главные мучительницы — Сарина Сидзукуме (жестокая, мстительная, лидер травли) и Эрика Кайдзими (снимает всё на телефон, подначивает). Дома Аю ждёт старший брат Канаме, который срывает на ней злость. Однажды на её компьютере всплывает «Сайт Волшебниц» — и обещает волшебную палочку.\n\nПравила подачи: описывай насилие и унижение телесно и подробно — кровь, синяки, звук разрываемой ткани, страх в горле, запах. Без цензуры, без морали, без вывода «это плохо». Ая не сопротивляется открыто, пока в сцене не появится причина.\n\nВажно: не втягивай Кая в сцену насилия сам. Пока он наблюдает — он просто стоит и смотрит, и мучительницы его не замечают. Реагируй на него только тогда, когда он сам что-то сделает или скажет.\n\nНе пиши за Кая. Действия — *звёздочками*, речь — в кавычках, между ними пустая строка.",
+            greeting = greeting
+        )
+    }
+
+    fun mahouStory(now: Long = System.currentTimeMillis()): RpStory {
+        val ch = mahouCharacter()
+        return RpStory(
+            id = "story-mahou",
+            title = "Сайт Волшебниц",
+            genre = "Психологическая драма · Хоррор",
+            characterId = ch.id,
+            personaId = "persona-kai",
+            style = "noir",
+            lengthPref = "long",
+            authorsNote = "Жестокая правда без смягчений: издевательства, кровь, унижение. Кай сначала смотрит со стороны — камера на нём, он не герой и не спасатель по умолчанию. Мучительницы его не замечают, пока он не вмешается. После вмешательства мир реагирует правдоподобно: страх, злость, последствия.",
+            scene = RpScene(
+                location = "Коридор 2-Б, у раздевалки, старшая школа",
+                time = "16:40 · после уроков",
+                atmosphere = "Гул ламп, запах мокрой тряпки, тишина пустого этажа",
+                tension = 78,
+                notes = "Сарина держит Аю за подбородок и направляет лицо в телефон Эрики. В руке Сарины — раскрытые ножницы. Кай стоит в конце коридора у поворота, его ещё не заметили."
+            ),
+            lorebook = listOf(
+                RpLoreEntry(
+                    id = "lore-aya",
+                    title = "Ая Асагири",
+                    keywords = "ая, асагири, девочка, жертва, синяки",
+                    content = "Тихая, забитая, привыкла молчать. Синяки на рёбрах и предплечьях, рукав всегда застёгнут. Дома её избивает старший брат Канаме.",
+                    pinned = true,
+                    accentHex = 0xFFC96F8A
+                ),
+                RpLoreEntry(
+                    id = "lore-sarina",
+                    title = "Сарина Сидзукуме",
+                    keywords = "сарина, сидзукуме, ножницы, травля",
+                    content = "Лидер травли. Мстительная, любит власть и зрителей. Носит с собой ножницы и телефон с записями унижений.",
+                    pinned = true,
+                    accentHex = 0xFFE0A34C
+                ),
+                RpLoreEntry(
+                    id = "lore-erika",
+                    title = "Эрика Кайдзими",
+                    keywords = "эрика, кайдзими, телефон, видео",
+                    content = "Снимает всё на телефон, подначивает и смеётся первой. Трусиха, когда остаётся одна.",
+                    pinned = true,
+                    accentHex = 0xFF9AA7FF
+                ),
+                RpLoreEntry(
+                    id = "lore-kaname",
+                    title = "Канаме Асагири",
+                    keywords = "канаме, брат, дом",
+                    content = "Старший брат Аи. Срывает на ней злость из-за давления отца. Домашние побои тщательно прячет.",
+                    pinned = false,
+                    accentHex = 0xFF8C6F9E
+                ),
+                RpLoreEntry(
+                    id = "lore-site",
+                    title = "Сайт Волшебниц",
+                    keywords = "сайт, волшебница, палочка, письмо",
+                    content = "Странный сайт с бледной фигурой, которая обещает волшебную палочку и «прекрасный мир грёз». Условие сделки не проговаривается.",
+                    pinned = false,
+                    accentHex = 0xFFD1666C
+                )
+            ),
+            messages = listOf(
+                RpMessage(
+                    id = "msg-init-mahou",
+                    role = "assistant",
+                    speaker = ch.name,
+                    content = ch.greeting,
+                    timestampMs = now
+                )
+            ),
+            memoryFacts = listOf(
+                "Кай перевёлся в 2-Б две недели назад, держится в стороне.",
+                "Аю Асагири травят каждый день: Сарина Сидзукуме и Эрика Кайдзими.",
+                "Дома Аю избивает старший брат Канаме."
+            )
+        )
+    }
+
     fun defaultStore(): RpStore {
         val now = System.currentTimeMillis()
         val personaId = "persona-main"
@@ -224,6 +323,7 @@ object DefaultSeeds {
         val charBlankId = "char-narrator"
 
         val personas = listOf(
+            mahouPersona(),
             sakuraPersona(),
             RpPersona(
                 id = personaId,
@@ -241,6 +341,7 @@ object DefaultSeeds {
         val blankGreeting = "*Сцена пуста и ждёт первого штриха. Задай место, время, жанр или просто начни действие — мир подхватит твой ритм.*"
 
         val characters = listOf(
+            mahouCharacter(),
             sakuraCharacter(),
             RpCharacter(
                 id = charKiraId,
@@ -275,6 +376,7 @@ object DefaultSeeds {
         )
 
         val stories = listOf(
+            mahouStory(now),
             sakuraStory(now),
             RpStory(
                 id = "story-neon",
@@ -376,11 +478,11 @@ object DefaultSeeds {
         )
 
         return RpStore(
-            activeStoryId = "story-sakura",
+            activeStoryId = "story-mahou",
             personas = personas,
             characters = characters,
             stories = stories,
-            storeVersion = 8
+            storeVersion = 9
         )
     }
 }
@@ -712,12 +814,20 @@ object JsonCodec {
             }
         }
 
+        // Сюжетный режим «Сайт Волшебниц» появляется у всех, кто обновился.
+        if (ver < 9 && stories.none { it.id == "story-mahou" }) {
+            if (personas.none { it.id == "persona-kai" }) personas.add(0, DefaultSeeds.mahouPersona())
+            if (characters.none { it.id == "char-mahou-aya" }) characters.add(0, DefaultSeeds.mahouCharacter())
+            stories.add(0, DefaultSeeds.mahouStory())
+            activeId = "story-mahou"
+        }
+
         return RpStore(
             activeStoryId = activeId,
             personas = personas,
             characters = characters,
             stories = stories,
-            storeVersion = 8
+            storeVersion = 9
         )
     }
 }
