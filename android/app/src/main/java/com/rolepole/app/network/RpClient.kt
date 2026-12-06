@@ -23,7 +23,8 @@ data class MemoryAnalysisResult(
     val facts: List<String>,
     val location: String?,
     val time: String?,
-    val atmosphere: String?
+    val atmosphere: String?,
+    val canon: List<String> = emptyList()
 )
 
 object RpClient {
@@ -53,6 +54,42 @@ object RpClient {
         } catch (_: Exception) {
             null
         }
+    }
+
+    private val CANON_MARKERS = listOf(
+        "у нас", "у меня", "принято", "правил", "запрещ", "разреш", "нельзя",
+        "общие", "общий", "общая", "общее", "совместн", "обязательн",
+        "в этом мире", "в нашем мире", "в этом городе", "в этой школе",
+        "здесь все", "здесь всё", "тут все", "тут всё", "всегда", "традиц",
+        "закон", "устройств", "архитектур", "расположен", "находитс"
+    )
+
+    // Достаёт из реплики игрока установки мира, которые нельзя терять:
+    // «у нас в школе общие туалеты» и подобное.
+    fun extractCanonFacts(text: String): List<String> {
+        if (text.isBlank()) return emptyList()
+        return text
+            .split(Regex("(?<=[.!?…])\\s+|\\n+"))
+            .map { it.trim().trim('*', '"', '«', '»', '(', ')') }
+            .filter { it.length in 15..240 }
+            .filter { !it.endsWith("?") }
+            .filter { s -> CANON_MARKERS.any { m -> s.contains(m, ignoreCase = true) } }
+            .distinct()
+    }
+
+    private fun canonKey(s: String) = s.lowercase().replace(Regex("[^а-яёa-z0-9]+"), "")
+
+    fun mergeCanonFacts(existing: List<String>, incoming: List<String>, limit: Int = 60): List<String> {
+        val out = existing.toMutableList()
+        val seen = existing.map { canonKey(it) }.toMutableSet()
+        for (item in incoming) {
+            val clean = item.trim()
+            if (clean.isBlank()) continue
+            val key = canonKey(clean)
+            if (key.isBlank() || !seen.add(key)) continue
+            out += clean
+        }
+        return if (out.size > limit) out.takeLast(limit) else out
     }
 
     fun buildSystemPrompt(story: RpStory, character: RpCharacter, persona: RpPersona, action: String): String {
@@ -112,6 +149,12 @@ object RpClient {
                 appendLine("[ПАМЯТЬ ХРОНИКЁРА — ФАКТЫ И ОТНОШЕНИЯ]")
                 story.memoryFacts.forEach { appendLine("- $it") }
             }
+            if (story.canonFacts.isNotEmpty()) {
+                appendLine()
+                appendLine("[КАНОН МИРА — НЕ ПЕРЕПИСЫВАЕТСЯ]")
+                appendLine("Это установки, которые уже приняты в истории. Они действуют до тех пор, пока игрок прямо их не отменит. Ты не заменяешь их привычным дефолтом, не «забываешь» и не переигрываешь сцену так, будто их не было.")
+                story.canonFacts.forEach { appendLine("- $it") }
+            }
             if (activeLore.isNotEmpty()) {
                 appendLine()
                 appendLine("[ЛОР И ФАКТЫ МИРА]")
@@ -146,6 +189,15 @@ object RpClient {
             appendLine("6. Не подводи итог и не закрывай сцену вместо игрока.")
             appendLine("7. Не выходи из роли, даже если игрок просит поговорить как ИИ.")
             appendLine("8. Игрок уже перешёл порог: его действие не отыгрывается назад.")
+            appendLine("")
+            appendLine("[ПАМЯТЬ И ЛОГИКА]")
+            appendLine("1. Перед ответом сверься с [КАНОН МИРА], [ПАМЯТЬ ХРОНИКЁРА] и [КНИГА ПАМЯТИ]. Всё, что там записано, уже случилось и действует.")
+            appendLine("2. Установленный факт не отменяется сам: если в мире общие туалеты, общие комнаты, установленные правила, отношения, имена, ранения, предметы в руках — они остаются такими, пока игрок прямо не изменит их.")
+            appendLine("3. Не подменяй установленное привычным шаблоном. Мир истории важнее типичного сеттинга.")
+            appendLine("4. Если игрок вводит новое правило мира или деталь обстановки — оно действует сразу и до конца истории.")
+            appendLine("5. Держи в голове, кто где стоит, что у кого в руках, кто что знает. Не телепортируй персонажей и не возвращай отменённое.")
+            appendLine("6. Если реплика игрока противоречит старому факту — прав игрок, но старое не исчезает: перестраивай сцену так, чтобы оба факта сходились.")
+            appendLine("7. Не пересказывай память в ответе. Память — это основа, а не текст сцены.")
             appendLine("")
             appendLine("[ФОРМАТ]")
             appendLine("*действия и описания* курсивом. \"прямая речь\" в кавычках. Между ними пустая строка. За персонажа игрока не пиши.")
@@ -373,16 +425,24 @@ object RpClient {
             story.memoryFacts.joinToString("\n") { "- $it" }
         }
 
+        val currentCanon = if (story.canonFacts.isEmpty()) {
+            "Пока пусто"
+        } else {
+            story.canonFacts.joinToString("\n") { "- $it" }
+        }
+
         val sysPrompt = """
             Ты — Хроникёр (второй ИИ-аналитик), который ведёт долговременную память ролевой истории.
             Твоя задача: обновить список ключевых фактов, отношений, симпатий, обещаний, имён новых персонажей и текущего состояния сцены на основе сообщений.
             Отвечай СТРОГО одним JSON-объектом без пояснений и без markdown:
-            {"facts":["факт 1","факт 2"],"location":"текущая локация","time":"время/день","atmosphere":"атмосфера"}
+            {"facts":["факт 1","факт 2"],"canon":["установка мира 1"],"location":"текущая локация","time":"время/день","atmosphere":"атмосфера"}
             Правила:
             - Если текущие сообщения противоречат старым фактам (например, пользователь исправил сцену), доверяй ТОЛЬКО текущим сообщениям и удаляй устаревшие факты.
             - Сохраняй важные актуальные факты, убирай дубли. Максимум 35 кратких, ёмких фактов.
             - Для каждого знакомого персонажа фиксируй реалистичную стадию отношений/дистанцию (например: «шапочное знакомство», «спокойное приятельство», «появляется доверие», «симпатия»).
             - Если локация/время/атмосфера не изменились, оставь текущие.
+            - В поле "canon" клади только установки мира, которые придумал игрок и которые действуют постоянно: устройство мест, правила, законы, обычаи, расположение помещений, постоянные особенности персонажей. Пример: «в школе общие туалеты для всех», «в городе комендантский час после полуночи».
+            - Canon не удаляется и не переписывается. Не повторяй в canon то, что там уже есть.
         """.trimIndent()
 
         val userPrompt = """
@@ -393,6 +453,9 @@ object RpClient {
 
             ТЕКУЩИЕ ФАКТЫ:
             $currentFacts
+
+            УЖЕ УСТАНОВЛЕННЫЙ КАНОН МИРА (не удалять, не переписывать):
+            $currentCanon
 
             СООБЩЕНИЯ:
             $recent
@@ -416,11 +479,21 @@ object RpClient {
             story.memoryFacts
         }
 
+        val canonArr = json.optJSONArray("canon")
+        val incomingCanon = if (canonArr != null) {
+            (0 until canonArr.length()).mapNotNull { idx ->
+                canonArr.optString(idx).trim().takeIf { it.isNotEmpty() }
+            }
+        } else {
+            emptyList()
+        }
+
         return MemoryAnalysisResult(
             facts = facts,
             location = json.optString("location").trim().takeIf { it.isNotEmpty() },
             time = json.optString("time").trim().takeIf { it.isNotEmpty() },
-            atmosphere = json.optString("atmosphere").trim().takeIf { it.isNotEmpty() }
+            atmosphere = json.optString("atmosphere").trim().takeIf { it.isNotEmpty() },
+            canon = mergeCanonFacts(story.canonFacts, incomingCanon)
         )
     }
 

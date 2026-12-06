@@ -184,6 +184,7 @@ fun RolePoleApp(repo: Repository) {
                                 prevMemoryFacts = if (rebuildFromScratch) st.prevMemoryFacts else st.memoryFacts,
                                 prevScene = if (rebuildFromScratch) st.prevScene else st.scene,
                                 memoryFacts = analysis.facts,
+                                canonFacts = analysis.canon,
                                 scene = st.scene.copy(
                                     location = analysis.location ?: st.scene.location,
                                     time = analysis.time ?: st.scene.time,
@@ -299,6 +300,13 @@ fun RolePoleApp(repo: Repository) {
         )
         composerText = ""
         updateStoryById(current.id, persist = true) { it.copy(messages = it.messages + userMsg) }
+        // Установки мира из реплики игрока фиксируем сразу — до Хроникёра и до любых перегенераций.
+        val freshCanon = RpClient.extractCanonFacts(trimmed)
+        if (freshCanon.isNotEmpty()) {
+            updateStoryById(current.id, persist = true) { st ->
+                st.copy(canonFacts = RpClient.mergeCanonFacts(st.canonFacts, freshCanon))
+            }
+        }
         runAiTurn("send")
     }
 
@@ -1496,6 +1504,46 @@ private fun DirectorSheetContent(
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text("Сжать в главу", fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+
+                    Text("КАНОН МИРА — НЕ ЗАБЫВАЕТСЯ", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = RpColors.Amber)
+                    if (story.canonFacts.isEmpty()) {
+                        Text(
+                            "Установок пока нет. Фразы вроде «у нас общие туалеты» попадают сюда автоматически и всегда идут в промпт.",
+                            fontSize = 13.sp,
+                            color = RpColors.TextMuted
+                        )
+                    } else {
+                        story.canonFacts.forEachIndexed { index, fact ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0x1AE2A857),
+                                border = BorderStroke(1.dp, RpColors.BorderAmber),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                                ) {
+                                    Text(
+                                        "◆ $fact",
+                                        fontSize = 13.sp,
+                                        color = RpColors.TextPrimary,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            onUpdateStory { st ->
+                                                st.copy(canonFacts = st.canonFacts.filterIndexed { i, _ -> i != index })
+                                            }
+                                        },
+                                        modifier = Modifier.size(26.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Удалить", tint = RpColors.TextMuted, modifier = Modifier.size(15.dp))
+                                    }
                                 }
                             }
                         }

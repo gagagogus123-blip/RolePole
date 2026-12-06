@@ -1,4 +1,4 @@
-// android/app/src/main/java/com/rolepole/app/data/Models.kt
+﻿// android/app/src/main/java/com/rolepole/app/data/Models.kt
 package com.rolepole.app.data
 
 import com.rolepole.app.BuildConfig
@@ -73,7 +73,9 @@ data class RpStory(
     val archivedMessageCount: Int = 0,
     val prevMemoryFacts: List<String> = emptyList(),
     val prevScene: RpScene? = null,
-    val sessionRevision: Int = 1
+    val sessionRevision: Int = 1,
+    // Установки мира, которые нельзя забыть: «тут общие туалеты» и подобное.
+    val canonFacts: List<String> = emptyList()
 )
 
 data class RpStore(
@@ -81,7 +83,7 @@ data class RpStore(
     val personas: List<RpPersona>,
     val characters: List<RpCharacter>,
     val stories: List<RpStory>,
-    val storeVersion: Int = 6
+    val storeVersion: Int = 7
 )
 
 data class ApiConfig(
@@ -368,7 +370,7 @@ object DefaultSeeds {
             personas = personas,
             characters = characters,
             stories = stories,
-            storeVersion = 6
+            storeVersion = 7
         )
     }
 }
@@ -456,6 +458,7 @@ object JsonCodec {
                     put("archivedMessageCount", st.archivedMessageCount)
                     put("sessionRevision", st.sessionRevision)
                     put("memoryFacts", JSONArray().apply { st.memoryFacts.forEach { put(it) } })
+                    put("canonFacts", JSONArray().apply { st.canonFacts.forEach { put(it) } })
                     put("prevMemoryFacts", JSONArray().apply { st.prevMemoryFacts.forEach { put(it) } })
                     if (st.prevScene != null) {
                         put("prevScene", JSONObject().apply {
@@ -589,6 +592,9 @@ object JsonCodec {
             val factsArr = st.optJSONArray("memoryFacts") ?: JSONArray()
             val facts = (0 until factsArr.length()).map { j -> factsArr.getString(j) }
 
+            val canonArr = st.optJSONArray("canonFacts") ?: JSONArray()
+            val canon = (0 until canonArr.length()).map { j -> canonArr.getString(j) }
+
             val prevFactsArr = st.optJSONArray("prevMemoryFacts") ?: JSONArray()
             val prevFacts = (0 until prevFactsArr.length()).map { j -> prevFactsArr.getString(j) }
 
@@ -633,6 +639,7 @@ object JsonCodec {
                 lorebook = lore,
                 messages = msgs,
                 memoryFacts = facts,
+                canonFacts = canon,
                 chronicleChapters = chapters,
                 archivedMessageCount = st.optInt("archivedMessageCount", 0),
                 prevMemoryFacts = prevFacts,
@@ -690,7 +697,7 @@ object JsonCodec {
             personas = personas,
             characters = characters,
             stories = stories,
-            storeVersion = 6
+            storeVersion = 7
         )
     }
 }
