@@ -30,6 +30,7 @@ data class Npc(
     var hp: Int = 100,
     var mood: NpcMood = NpcMood.CALM,
     var grabbed: Boolean = false,
+    var dead: Boolean = false,
     var koUntil: Long = 0L,
     var dirX: Float = 0f,
     var dirY: Float = 0f,

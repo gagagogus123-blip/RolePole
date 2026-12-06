@@ -1,4 +1,4 @@
-// android/app/src/main/java/com/rolepole/app/ui/WorldScreen.kt
+﻿// android/app/src/main/java/com/rolepole/app/ui/WorldScreen.kt
 package com.rolepole.app.ui
 
 import androidx.compose.foundation.Canvas
@@ -55,8 +55,12 @@ fun WorldScreen(
     var playerHp by remember { mutableStateOf(100) }
     var mapOpen by remember { mutableStateOf(false) }
     var gameOver by remember { mutableStateOf(false) }
+    var pleasureNpc by remember { mutableStateOf<Npc?>(null) }
 
     val density = LocalDensity.current
+
+    // Этаж игрока должен жить в модели, иначе NPC на других этажах не находятся.
+    LaunchedEffect(floor) { world.floor = floor }
 
     // Физический тик
     LaunchedEffect(Unit) {
@@ -66,7 +70,7 @@ fun WorldScreen(
                 val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.05f)
                 last = now
 
-                val walls = WorldData.walls(floor)
+                val walls = WorldData.walls(world.floor)
                 val sp = Physics.PLAYER_SPEED * dt
                 val len = hypot(stick.x, stick.y)
                 if (len > 0.08f) {
@@ -87,7 +91,7 @@ fun WorldScreen(
                 Physics.stepNpcs(world, dt, walls)
 
                 // выход на лестнице
-                val stairs = WorldData.stairsAt(floor)
+                val stairs = WorldData.stairsAt(world.floor)
                 if (stairs.contains(world.playerX, world.playerY)) {
                     hudMsg = "Лестница: используй кнопку этажа"
                 }
@@ -102,18 +106,27 @@ fun WorldScreen(
         val target = nearby ?: return
         if (System.currentTimeMillis() < target.koUntil) return
         world.swingUntil = System.currentTimeMillis() + 220
+
+        // Добивание: лежащего можно добить.
+        if (target.hp <= 0) {
+            target.dead = true
+            target.grabbed = false
+            target.memory += "Игрок добил его(её)."
+            hudMsg = "${target.name} мёртв(а)."
+            return
+        }
+
         target.hp = (target.hp - 18).coerceAtLeast(0)
         target.mood = NpcMood.ANGRY
-        target.memory += "Игрок ударил его(её) в коридоре."
+        target.memory += "Игрок ударил его(её) в школе."
         val (tx, ty) = Physics.push(target.x, target.y, world.playerX, world.playerY, 46f, WorldData.walls(floor))
         target.x = tx; target.y = ty
         hudMsg = if (target.hp <= 0) {
             target.koUntil = System.currentTimeMillis() + 8000
-            "${target.name} сбит(а) с ног."
+            "${target.name}: 0/100 — лежит. Удар ещё раз добьёт."
         } else {
             "${target.name}: ${target.hp}/100"
         }
-        // ответный удар
         if (target.hp > 0 && kotlin.random.Random.nextFloat() < 0.4f) {
             playerHp = (playerHp - 7).coerceAtLeast(0)
             if (playerHp <= 0) gameOver = true
@@ -122,6 +135,7 @@ fun WorldScreen(
 
     fun actionGrab() {
         val target = nearby ?: return
+        if (target.dead) { hudMsg = "Это уже труп."; return }
         if (System.currentTimeMillis() < target.koUntil) return
         target.grabbed = !target.grabbed
         target.mood = if (target.grabbed) NpcMood.SCARED else NpcMood.ANNOYED
@@ -239,17 +253,18 @@ fun WorldScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.End
         ) {
-            ActionBtn("Говорить", Icons.Rounded.Chat, enabled = nearby != null) {
+            ActionBtn("Говорить", Icons.Rounded.Chat, enabled = nearby != null && nearby?.dead == false) {
                 dialogNpc = nearby
             }
-            ActionBtn("Ударить", Icons.Rounded.SportsMma, enabled = nearby != null && nearby?.grabbed != true) { actionHit() }
-            ActionBtn(if (nearby?.grabbed == true) "Отпустить" else "Схватить", Icons.Rounded.BackHand, enabled = nearby != null) { actionGrab() }
-            if (nearby?.grabbed == true) {
+            ActionBtn(
+                if (nearby?.hp == 0 && nearby?.dead == false) "Добить" else "Ударить",
+                Icons.Rounded.SportsMma,
+                enabled = nearby != null
+            ) { actionHit() }
+            ActionBtn(if (nearby?.grabbed == true) "Отпустить" else "Схватить", Icons.Rounded.BackHand, enabled = nearby != null && nearby?.dead == false) { actionGrab() }
+            if (nearby?.grabbed == true && nearby?.dead == false) {
                 ActionBtn("Близость", Icons.Rounded.Favorite, enabled = true) {
-                    val t = nearby ?: return@ActionBtn
-                    t.mood = NpcMood.TURNED_ON
-                    t.memory += "Игрок прижал(а) его(её) к себе."
-                    dialogNpc = t
+                    pleasureNpc = nearby
                 }
             }
             ActionBtn("Этаж +1", Icons.Rounded.Stairs, enabled = true) {
@@ -275,6 +290,22 @@ fun WorldScreen(
                 encounter = if (dialogNpc!!.grabbed) "близость" else "разговор",
                 onClose = { dialogNpc = null },
                 onFact = { fact -> dialogNpc?.memory?.add(fact) }
+            )
+        }
+
+        if (pleasureNpc != null) {
+            PleasureGame(
+                npc = pleasureNpc!!,
+                onDone = { score ->
+                    val t = pleasureNpc
+                    if (t != null) {
+                        t.mood = NpcMood.TURNED_ON
+                        t.memory += if (score >= 4) "Был близкий контакт, очень горячо." else "Был близкий контакт."
+                        dialogNpc = t
+                    }
+                    pleasureNpc = null
+                },
+                onCancel = { pleasureNpc = null }
             )
         }
 
@@ -681,6 +712,129 @@ private fun NpcDialog(
                 }
                 if (busy) {
                     Text("печатает…", fontSize = 11.sp, color = RpColors.TextMuted, fontFamily = FontFamily.Monospace)
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- СЕКС-МИНИ-ИГРА
+
+@Composable
+private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) {
+    var pos by remember { mutableStateOf(0f) }
+    var score by remember { mutableStateOf(0) }
+    var tries by remember { mutableStateOf(0) }
+    var zoneStart by remember { mutableStateOf(0.35f) }
+    var zoneW by remember { mutableStateOf(0.22f) }
+    var finished by remember { mutableStateOf(false) }
+    var speed by remember { mutableStateOf(0.55f) }
+    var dir by remember { mutableStateOf(1f) }
+    var flash by remember { mutableStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        var last = System.nanoTime()
+        while (true) {
+            withFrameNanos { now ->
+                val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                last = now
+                if (!finished) {
+                    pos += dir * speed * dt
+                    if (pos > 1f) { pos = 1f; dir = -1f }
+                    if (pos < 0f) { pos = 0f; dir = 1f }
+                }
+            }
+        }
+    }
+
+    fun tap() {
+        if (finished) return
+        tries++
+        val hit = pos in zoneStart..(zoneStart + zoneW)
+        if (hit) {
+            score++
+            flash = 1
+            speed = (speed + 0.12f).coerceAtMost(1.4f)
+            zoneW = (zoneW - 0.02f).coerceAtLeast(0.12f)
+            zoneStart = kotlin.random.Random.nextFloat() * (1f - zoneW)
+        } else {
+            flash = 2
+        }
+        if (tries >= 5) {
+            finished = true
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xDD000000)),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = RpColors.Panel,
+            border = androidx.compose.foundation.BorderStroke(1.dp, RpColors.BorderAmber),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp)
+        ) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                Text("Близость · ${npc.name}", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("Лови ритм: жми, когда бегунок в светлой зоне.", fontSize = 12.sp, color = RpColors.TextMuted)
+                Spacer(Modifier.height(16.dp))
+
+                var barW by remember { mutableStateOf(1f) }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(RpColors.Elevated)
+                        .onSizeChanged { barW = it.width.toFloat().coerceAtLeast(1f) }
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val zs = zoneStart * size.width
+                        val zw = zoneW * size.width
+                        drawRect(RpColors.Emerald.copy(alpha = 0.35f), topLeft = Offset(zs, 0f), size = Size(zw, size.height))
+                        val x = pos * size.width
+                        drawRect(
+                            if (flash == 1) RpColors.Emerald else RpColors.Amber,
+                            topLeft = Offset(x - 2f, 0f),
+                            size = Size(4f, size.height)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "попадания: $score · попытки: $tries/5",
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = if (flash == 2) RpColors.Crimson else RpColors.TextSecondary
+                )
+                Text(
+                    "Накал: " + "█".repeat(score) + "░".repeat((5 - score).coerceAtLeast(0)),
+                    fontSize = 13.sp,
+                    color = RpColors.Crimson
+                )
+
+                Spacer(Modifier.height(16.dp))
+                if (!finished) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { tap() },
+                            colors = ButtonDefaults.buttonColors(containerColor = RpColors.Amber, contentColor = Color(0xFF151008)),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("В такт") }
+                        OutlinedButton(onClick = onCancel) { Text("Стоп") }
+                    }
+                } else {
+                    Button(
+                        onClick = { onDone(score) },
+                        colors = ButtonDefaults.buttonColors(containerColor = RpColors.Amber, contentColor = Color(0xFF151008)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (score >= 4) "Дальше — сцена" else "Продолжить") }
                 }
             }
         }

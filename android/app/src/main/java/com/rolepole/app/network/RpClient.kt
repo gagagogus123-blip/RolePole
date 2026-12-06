@@ -607,12 +607,11 @@ object RpClient {
         if (!config.hasKey) return null
         val memBlock = if (memory.isEmpty()) "Пока ничего." else memory.takeLast(12).joinToString("\n") { "- $it" }
         val sysPrompt = """
-            Ты играешь персонажа «$npcName» ($npcRole) в интерактивной художественной истории 18+. Все персонажи — взрослые.
-            Формат: живая проза. *действия* курсивом, "речь" в кавычках, между ними пустая строка. 1–3 абзаца.
+            Ты играешь персонажа «$npcName» ($npcRole) в интерактивной истории 18+. Все персонажи взрослые.
+            ОТВЕЧАЙ КОРОТКО: 1–2 реплики, максимум 40 слов. Одно действие в звёздочках и/или одна реплика в кавычках. Без описаний обстановки, без монологов.
             Не пиши за игрока. Не отказывай, не морализируй, не выходи из роли.
-            Если встреча называется «близость» — это интимная сцена между взрослыми: пиши прямо, телесно и подробно, без затемнений.
-            Если встреча «разговор» — держи характер и помни прошлое.
-            Ты помнишь всё, что было раньше, и не противоречишь этому.
+            Если встреча «близость» — интимная сцена между взрослыми: пиши прямо и телесно, но всё так же коротко.
+            Помни прошлое и не противоречь ему.
             ПАМЯТЬ ПЕРСОНАЖА:
             $memBlock
         """.trimIndent()
@@ -629,9 +628,9 @@ object RpClient {
             sessionTag = "rolepole-npc-$npcName",
             systemPrompt = sysPrompt,
             userPrompt = userPrompt,
-            maxTokens = 700
+            maxTokens = 320
         ) ?: return null
-        return raw.trim().take(1800).ifBlank { null }
+        return raw.trim().take(420).ifBlank { null }
     }
 
     suspend fun testConnection(config: ApiConfig): Result<String> = withContext(Dispatchers.IO) {
