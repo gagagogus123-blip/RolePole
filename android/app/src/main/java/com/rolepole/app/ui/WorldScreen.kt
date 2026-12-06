@@ -732,6 +732,7 @@ private fun NpcDialog(
 
 
 
+
 // ---------------------------------------------------------------- СЕКС-МИНИ-ИГРА
 
 @Composable
@@ -761,7 +762,7 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
     var finished by remember { mutableStateOf(false) }
     var pulse by remember { mutableStateOf(0f) }
     var lastBuzz by remember { mutableStateOf(0L) }
-    var strokeLen by remember { mutableStateOf(0f) }
+    var ejac by remember { mutableStateOf(0f) }
 
     LaunchedEffect(Unit) {
         var last = System.nanoTime()
@@ -769,40 +770,46 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
             withFrameNanos { now ->
                 val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.05f)
                 last = now
-                if (finished) return@withFrameNanos
                 pulse = (pulse - dt * 2.2f).coerceAtLeast(0f)
-                // почти не проседаем: только лёгкое затухание
-                level = (level - dt * 0.015f).coerceAtLeast(0f)
+                if (!finished) {
+                    level = (level - dt * 0.012f).coerceAtLeast(0f)
+                } else if (ejac < 1f) {
+                    ejac = (ejac + dt * 0.55f).coerceAtMost(1f)
+                }
             }
         }
     }
 
     fun onMove(newY: Float, moved: Float) {
+        if (finished) return
         val headIn = newY <= slotY + 0.10f
         if (headIn) {
             insertedOnce = true
             inside = true
-            // каждый проход внутри наполняет шкалу
-            val gain = (moved * 1.6f).coerceAtMost(0.06f)
-            if (gain > 0.0004f) {
+            // медленнее: каждый миллиметр даёт мало
+            val gain = (moved * 0.75f).coerceAtMost(0.03f)
+            if (gain > 0.0003f) {
                 level = (level + gain).coerceAtMost(1f)
-                strokeLen += moved
                 pulse = 1f
             }
             val nowMs = System.currentTimeMillis()
-            if (nowMs - lastBuzz > 90) {
+            if (nowMs - lastBuzz > 120) {
                 lastBuzz = nowMs
-                buzz(22, (110 + level * 130).toInt())
+                buzz(20, (100 + level * 110).toInt())
             }
         } else if (newY >= slotY + 0.20f) {
             if (inside) {
                 inside = false
                 cycles++
-                level = (level + 0.03f).coerceAtMost(1f)
-                buzz(34, 190)
+                level = (level + 0.02f).coerceAtMost(1f)
+                buzz(30, 170)
             }
         }
-        if (level >= 1f) finished = true
+        if (level >= 1f && !finished) {
+            finished = true
+            ejac = 0f
+            buzz(900, 255)
+        }
     }
 
     Box(
@@ -831,8 +838,11 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
                     Text("Близость · " + npc.name, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
                 Text(
-                    if (!insertedOnce) "Тяни вверх — войди."
-                    else "Вводи и выводи: каждый проход внутри наполняет шкалу.",
+                    when {
+                        finished -> "Финал. Можно продолжить или закрыть."
+                        !insertedOnce -> "Тяни вверх — войди."
+                        else -> "Вводи и выводи: каждый проход внутри наполняет шкалу."
+                    },
                     fontSize = 11.5.sp,
                     color = RpColors.TextMuted
                 )
@@ -853,7 +863,7 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
                             if (finished) return@pointerInput
                             detectDragGestures { change, drag ->
                                 change.consume()
-                                val delta = drag.y / size.height.toFloat()
+                                val delta = drag.y / size.height.toFloat() * 0.8f
                                 val ny = (shaftY + delta).coerceIn(0.08f, 0.96f)
                                 shaftY = ny
                                 onMove(ny, kotlin.math.abs(delta))
@@ -959,20 +969,12 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
                             )
                         }
 
-                        if (!inside) {
+                        if (!inside && !finished) {
                             drawShaft()
                         } else {
-                            // ВАЖНО: выше линии входа стержень не рисуем —
-                            // так он уходит под губы, а не лежит сверху.
-                            clipRect(
-                                left = 0f,
-                                top = cy - 8f,
-                                right = w,
-                                bottom = h
-                            ) {
+                            clipRect(left = 0f, top = cy - 8f, right = w, bottom = h) {
                                 drawShaft()
                             }
-                            // обхват: губы поверх входа
                             drawOval(
                                 color = Color(0xCCB76C77),
                                 topLeft = Offset(cx - 40f, cy - 46f),
@@ -994,6 +996,44 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
                                 radius = 46f + pulse * 10f + level * 18f,
                                 center = Offset(cx, cy + 4f),
                                 style = Stroke(width = 2f)
+                            )
+                        }
+
+                        // ——— финал: струя из головки
+                        if (finished && ejac < 1f) {
+                            val headY = cy + 10f
+                            val t = ejac
+                            // струя вверх-наружу из щели
+                            for (i in 0 until 14) {
+                                val spread = (i - 6.5f) / 6.5f
+                                val len = (0.35f + 0.65f * t) * 150f
+                                val dx = spread * len * 0.55f
+                                val dy = -len
+                                val startX = cx + spread * 8f
+                                val startY = cy + 6f
+                                drawLine(
+                                    color = Color(0xEEF6E9D6).copy(alpha = (1f - t * 0.75f).coerceIn(0f, 1f)),
+                                    start = Offset(startX, startY),
+                                    end = Offset(startX + dx, startY + dy),
+                                    strokeWidth = 5f - 3f * t
+                                )
+                                // капли
+                                drawCircle(
+                                    color = Color(0xAAF6E9D6).copy(alpha = (1f - t).coerceIn(0f, 1f)),
+                                    radius = 4f - 2f * t,
+                                    center = Offset(startX + dx * 0.9f, startY + dy * 0.9f)
+                                )
+                            }
+                            // крупная клякса-вспышка
+                            drawCircle(
+                                color = Color(0x55FFFFFF).copy(alpha = (1f - t).coerceIn(0f, 1f)),
+                                radius = 26f + t * 46f,
+                                center = Offset(cx, cy + 6f)
+                            )
+                            drawOval(
+                                color = Color(0x44FFFFFF).copy(alpha = (1f - t).coerceIn(0f, 1f)),
+                                topLeft = Offset(cx - 26f, cy + 12f),
+                                size = Size(52f, 40f + t * 30f)
                             )
                         }
 
@@ -1034,11 +1074,26 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
                         OutlinedButton(onClick = onCancel) { Text("Стоп") }
                     }
                 } else {
-                    Button(
-                        onClick = { onDone(if (cycles >= 6) 5 else 3) },
-                        colors = ButtonDefaults.buttonColors(containerColor = RpColors.Amber, contentColor = Color(0xFF151008)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Дальше — сцена") }
+                    // не закрываем сами: игрок решает
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                level = 0f
+                                cycles = 0
+                                inside = false
+                                insertedOnce = false
+                                finished = false
+                                ejac = 0f
+                                shaftY = 0.86f
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Ещё раз") }
+                        Button(
+                            onClick = { onDone(5) },
+                            colors = ButtonDefaults.buttonColors(containerColor = RpColors.Amber, contentColor = Color(0xFF151008)),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Дальше — сцена") }
+                    }
                 }
             }
         }
