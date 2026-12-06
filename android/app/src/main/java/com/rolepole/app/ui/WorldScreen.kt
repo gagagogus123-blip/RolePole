@@ -1,6 +1,12 @@
 ﻿// android/app/src/main/java/com/rolepole/app/ui/WorldScreen.kt
 package com.rolepole.app.ui
 
+import android.content.Context
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -718,19 +724,39 @@ private fun NpcDialog(
     }
 }
 
+
 // ---------------------------------------------------------------- СЕКС-МИНИ-ИГРА
 
 @Composable
 private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) {
-    var pos by remember { mutableStateOf(0f) }
-    var score by remember { mutableStateOf(0) }
-    var tries by remember { mutableStateOf(0) }
-    var zoneStart by remember { mutableStateOf(0.35f) }
-    var zoneW by remember { mutableStateOf(0.22f) }
+    val ctx = LocalContext.current
+    val vib = remember { ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator }
+
+    fun buzz(ms: Long, amp: Int = 150) {
+        val v = vib ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                v.vibrate(VibrationEffect.createOneShot(ms, amp.coerceIn(1, 255)))
+            } else {
+                @Suppress("DEPRECATION")
+                v.vibrate(ms)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    var slotY by remember { mutableStateOf(0.35f) }
+    var shaftY by remember { mutableStateOf(0.82f) }
+    var inserted by remember { mutableStateOf(false) }
+    var holding by remember { mutableStateOf(false) }
+    var level by remember { mutableStateOf(0f) }
     var finished by remember { mutableStateOf(false) }
-    var speed by remember { mutableStateOf(0.55f) }
-    var dir by remember { mutableStateOf(1f) }
-    var flash by remember { mutableStateOf(0) }
+    var lastBeat by remember { mutableStateOf(0L) }
+    var miss by remember { mutableStateOf(false) }
+    var strokes by remember { mutableStateOf(0) }
+
+    val tolerance = 0.22f
+    val depth = (1f - kotlin.math.abs(shaftY - slotY) / tolerance).coerceIn(0f, 1f)
 
     LaunchedEffect(Unit) {
         var last = System.nanoTime()
@@ -738,103 +764,208 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
             withFrameNanos { now ->
                 val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.05f)
                 last = now
-                if (!finished) {
-                    pos += dir * speed * dt
-                    if (pos > 1f) { pos = 1f; dir = -1f }
-                    if (pos < 0f) { pos = 0f; dir = 1f }
+                if (finished) return@withFrameNanos
+
+                slotY = (slotY + kotlin.math.sin(now / 1_000_000_000f * 0.8f) * 0.06f * dt)
+                    .coerceIn(0.18f, 0.78f)
+
+                if (inserted && holding) {
+                    val speed = 0.30f + depth * 0.55f
+                    level = (level + dt * speed).coerceAtMost(1f)
+                    strokes++
+                    val nowMs = System.currentTimeMillis()
+                    if (nowMs - lastBeat > 170L) {
+                        lastBeat = nowMs
+                        val amp = (110 + level * 140).toInt()
+                        buzz(26, amp)
+                    }
+                    if (level >= 1f) {
+                        finished = true
+                        buzz(700, 255)
+                    }
+                } else {
+                    level = (level - dt * 0.16f).coerceAtLeast(0f)
                 }
             }
-        }
-    }
-
-    fun tap() {
-        if (finished) return
-        tries++
-        val hit = pos in zoneStart..(zoneStart + zoneW)
-        if (hit) {
-            score++
-            flash = 1
-            speed = (speed + 0.12f).coerceAtMost(1.4f)
-            zoneW = (zoneW - 0.02f).coerceAtLeast(0.12f)
-            zoneStart = kotlin.random.Random.nextFloat() * (1f - zoneW)
-        } else {
-            flash = 2
-        }
-        if (tries >= 5) {
-            finished = true
         }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xDD000000)),
+            .background(Color(0xE6000000)),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
             color = RpColors.Panel,
             border = androidx.compose.foundation.BorderStroke(1.dp, RpColors.BorderAmber),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp)
+                .padding(20.dp)
         ) {
-            Column(modifier = Modifier.padding(18.dp)) {
-                Text("Близость · ${npc.name}", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text("Лови ритм: жми, когда бегунок в светлой зоне.", fontSize = 12.sp, color = RpColors.TextMuted)
-                Spacer(Modifier.height(16.dp))
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(Color(npc.palette))
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Близость · " + npc.name, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    if (!inserted) "Веди стержень к щели и нажми «Вставить»."
+                    else "Держи «Вперёд» — шкала растёт, телефон вибрирует.",
+                    fontSize = 12.sp,
+                    color = RpColors.TextMuted
+                )
+                Spacer(Modifier.height(10.dp))
 
-                var barW by remember { mutableStateOf(1f) }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(46.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(RpColors.Elevated)
-                        .onSizeChanged { barW = it.width.toFloat().coerceAtLeast(1f) }
+                        .height(260.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF101319))
+                        .pointerInput(inserted, finished) {
+                            if (inserted || finished) return@pointerInput
+                            detectDragGestures { change, drag ->
+                                change.consume()
+                                shaftY = (shaftY + drag.y / size.height.toFloat()).coerceIn(0.1f, 0.9f)
+                            }
+                        }
                 ) {
                     Canvas(Modifier.fillMaxSize()) {
-                        val zs = zoneStart * size.width
-                        val zw = zoneW * size.width
-                        drawRect(RpColors.Emerald.copy(alpha = 0.35f), topLeft = Offset(zs, 0f), size = Size(zw, size.height))
-                        val x = pos * size.width
-                        drawRect(
-                            if (flash == 1) RpColors.Emerald else RpColors.Amber,
-                            topLeft = Offset(x - 2f, 0f),
-                            size = Size(4f, size.height)
+                        val w = size.width
+                        val h = size.height
+
+                        drawRoundRect(
+                            color = Color(0xFF1A2030),
+                            topLeft = Offset(w * 0.16f, h * 0.08f),
+                            size = Size(w * 0.42f, h * 0.84f),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(60f, 60f)
+                        )
+                        drawRoundRect(
+                            color = Color(npc.palette).copy(alpha = 0.18f),
+                            topLeft = Offset(w * 0.16f, h * 0.08f),
+                            size = Size(w * 0.42f, h * 0.84f),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(60f, 60f),
+                            style = Stroke(width = 2f)
+                        )
+
+                        val slotCenter = Offset(w * 0.42f, h * slotY)
+                        drawOval(
+                            color = Color(0xFF2B1520),
+                            topLeft = Offset(slotCenter.x - 16f, slotCenter.y - 34f),
+                            size = Size(32f, 68f)
+                        )
+                        drawOval(
+                            color = if (depth > 0.55f) RpColors.Emerald.copy(alpha = 0.55f) else Color(0x55F48FB1),
+                            topLeft = Offset(slotCenter.x - 16f, slotCenter.y - 34f),
+                            size = Size(32f, 68f),
+                            style = Stroke(width = 3f)
+                        )
+
+                        val shaftCenter = Offset(w * 0.42f, h * shaftY)
+                        drawRoundRect(
+                            color = Color(0xFFE8DCC8),
+                            topLeft = Offset(shaftCenter.x - 9f, shaftCenter.y - 62f),
+                            size = Size(18f, 124f),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(9f, 9f)
+                        )
+                        drawRoundRect(
+                            color = Color(0xFFD8B18A),
+                            topLeft = Offset(shaftCenter.x - 9f, shaftCenter.y - 62f),
+                            size = Size(18f, 26f),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(9f, 9f)
+                        )
+                        if (inserted) {
+                            drawCircle(
+                                color = Color(0x55F48FB1),
+                                radius = 26f + level * 26f,
+                                center = slotCenter,
+                                style = Stroke(width = 2f)
+                            )
+                        }
+
+                        val barX = w - 34f
+                        drawRoundRect(
+                            color = Color(0xFF1C202D),
+                            topLeft = Offset(barX, h * 0.1f),
+                            size = Size(14f, h * 0.8f),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(7f, 7f)
+                        )
+                        val fillH = h * 0.8f * level
+                        drawRoundRect(
+                            color = if (level > 0.8f) RpColors.Crimson else RpColors.Amber,
+                            topLeft = Offset(barX, h * 0.1f + (h * 0.8f - fillH)),
+                            size = Size(14f, fillH),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(7f, 7f)
                         )
                     }
                 }
 
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "попадания: $score · попытки: $tries/5",
+                    "глубина: " + (depth * 100).toInt() + "% · шкала: " + (level * 100).toInt() + "%",
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace,
-                    color = if (flash == 2) RpColors.Crimson else RpColors.TextSecondary
-                )
-                Text(
-                    "Накал: " + "█".repeat(score) + "░".repeat((5 - score).coerceAtLeast(0)),
-                    fontSize = 13.sp,
-                    color = RpColors.Crimson
+                    color = if (miss) RpColors.Crimson else RpColors.TextSecondary
                 )
 
-                Spacer(Modifier.height(16.dp))
-                if (!finished) {
+                Spacer(Modifier.height(12.dp))
+                if (!inserted) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = { tap() },
+                            onClick = {
+                                if (depth > 0.38f) {
+                                    inserted = true
+                                    buzz(90, 200)
+                                } else {
+                                    miss = true
+                                    buzz(40, 60)
+                                }
+                            },
                             colors = ButtonDefaults.buttonColors(containerColor = RpColors.Amber, contentColor = Color(0xFF151008)),
                             modifier = Modifier.weight(1f)
-                        ) { Text("В такт") }
+                        ) { Text(if (depth > 0.5f) "Вставить" else "Не входит") }
+                        OutlinedButton(onClick = onCancel) { Text("Стоп") }
+                    }
+                } else if (!finished) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (holding) RpColors.Crimson else RpColors.Amber)
+                                .pointerInput(Unit) {
+                                    detectTapGestures(
+                                        onPress = {
+                                            holding = true
+                                            tryAwaitRelease()
+                                            holding = false
+                                        }
+                                    )
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                if (holding) "ВПЕРЁД" else "Держать",
+                                color = Color(0xFF151008),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                         OutlinedButton(onClick = onCancel) { Text("Стоп") }
                     }
                 } else {
                     Button(
-                        onClick = { onDone(score) },
+                        onClick = { onDone(if (level >= 1f) 5 else 3) },
                         colors = ButtonDefaults.buttonColors(containerColor = RpColors.Amber, contentColor = Color(0xFF151008)),
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (score >= 4) "Дальше — сцена" else "Продолжить") }
+                    ) { Text("Дальше — сцена") }
                 }
             }
         }
