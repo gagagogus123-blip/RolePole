@@ -68,7 +68,7 @@ private enum class InspectorTab { SCENE, BOOK, LORE, API }
 private val rpIdSeq = java.util.concurrent.atomic.AtomicLong(0)
 private fun newRpMessageId(): String = "msg-${System.currentTimeMillis()}-${rpIdSeq.incrementAndGet()}"
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun RolePoleApp(repo: Repository) {
     val scope = rememberCoroutineScope()
@@ -437,9 +437,12 @@ fun RolePoleApp(repo: Repository) {
                     .background(RpColors.Obsidian)
                     .nestedScroll(nestedScrollConnection)
             ) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.foundation.LocalOverscrollConfiguration provides null
+                ) {
                 LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
+                    contentPadding = PaddingValues(top = 18.dp, bottom = 34.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -520,6 +523,31 @@ fun RolePoleApp(repo: Repository) {
                         }
                     }
                 }
+
+                }
+                // мягкие края вместо чёрной пульсации при прокрутке
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(26.dp)
+                        .background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                listOf(RpColors.Obsidian, Color.Transparent)
+                            )
+                        )
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(30.dp)
+                        .background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                listOf(Color.Transparent, RpColors.Obsidian)
+                            )
+                        )
+                )
 
                 val showScrollBtn by remember {
                     derivedStateOf { listState.canScrollForward }
