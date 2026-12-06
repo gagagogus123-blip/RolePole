@@ -1,9 +1,16 @@
 // android/app/src/main/java/com/rolepole/app/ui/RolePoleApp.kt
 package com.rolepole.app.ui
 
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -437,6 +444,7 @@ fun RolePoleApp(repo: Repository) {
                     modifier = Modifier.fillMaxSize()
                 ) {
                     itemsIndexed(activeStory.messages, key = { _, item -> item.id }) { idx, msg ->
+                        androidx.compose.foundation.layout.Box(modifier = Modifier.animateItem()) {
                         MessageItem(
                             msg = msg,
                             character = activeCharacter,
@@ -509,6 +517,7 @@ fun RolePoleApp(repo: Repository) {
                                 toast("Удалено, память очищена")
                             }
                         )
+                        }
                     }
                 }
 
@@ -784,10 +793,15 @@ private fun MinimalTopBar(
     onOpenWorld: () -> Unit
 ) {
     Surface(
-        color = RpColors.HeaderBg,
+        color = Color.Transparent,
         tonalElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color(0xFF12151D), RpColors.HeaderBg)
+                )
+            )
             .statusBarsPadding()
     ) {
         Column {
@@ -949,12 +963,15 @@ private fun MessageItem(
                             onSaveAndRegen = onSaveEditAndRegen
                         )
                     } else {
-                        Text(
-                            text = formatRpProse(
+                        val userFormatted = remember(msg.content, characterHighlights) {
+                            formatRpProse(
                                 raw = msg.content,
                                 defaultDialogueColor = RpColors.Amber,
                                 characterHighlights = characterHighlights
-                            ),
+                            )
+                        }
+                        Text(
+                            text = userFormatted,
                             fontSize = 15.5.sp,
                             lineHeight = 23.sp,
                             color = RpColors.TextPrimary
@@ -990,11 +1007,7 @@ private fun MessageItem(
                         color = RpColors.TextMuted
                     )
                     if (isStreaming) {
-                        Text(
-                            text = if (msg.content.isEmpty()) "думает…" else "пишет…",
-                            fontSize = 11.sp,
-                            color = RpColors.Amber
-                        )
+                        TypingDots(if (msg.content.isEmpty()) "думает" else "пишет")
                     }
                 }
 
@@ -1037,12 +1050,14 @@ private fun MessageItem(
                     color = RpColors.TextMuted
                 )
             } else {
-                val baseFormatted = formatRpProse(
-                    raw = msg.content.ifEmpty { "…" },
-                    isStreaming = isStreaming,
-                    defaultDialogueColor = Color(character.accentHex),
-                    characterHighlights = characterHighlights
-                )
+                val baseFormatted = remember(msg.content, isStreaming, characterHighlights, character.accentHex) {
+                    formatRpProse(
+                        raw = msg.content.ifEmpty { "…" },
+                        isStreaming = isStreaming,
+                        defaultDialogueColor = Color(character.accentHex),
+                        characterHighlights = characterHighlights
+                    )
+                }
                 val displayText = if (isStreaming) {
                     buildAnnotatedString {
                         append(baseFormatted)
@@ -2200,4 +2215,31 @@ private fun AddLoreDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
     )
+}
+
+@Composable
+private fun TypingDots(label: String) {
+    val transition = rememberInfiniteTransition(label = "typing")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 3f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "phase"
+    )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(label, fontSize = 11.sp, color = RpColors.Amber)
+        repeat(3) { i ->
+            val t = (phase - i * 0.25f).coerceIn(0f, 1f)
+            val alpha = 0.25f + 0.75f * (1f - kotlin.math.abs(0.5f - t) * 2f)
+            Box(
+                modifier = Modifier
+                    .size(4.dp)
+                    .clip(CircleShape)
+                    .background(RpColors.Amber.copy(alpha = alpha))
+            )
+        }
+    }
 }
