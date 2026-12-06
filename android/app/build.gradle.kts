@@ -24,7 +24,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 17
-        versionName = "0.7.1"
+        versionName = "0.7.2"
 
         buildConfigField("String", "OPENCODE_API_KEY", "\"$openCodeApiKey\"")
         buildConfigField("String", "GITHUB_REPO", "\"gagagogus123-blip/RolePole\"")

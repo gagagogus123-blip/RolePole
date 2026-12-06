@@ -447,7 +447,7 @@ fun RolePoleApp(repo: Repository) {
                     modifier = Modifier.fillMaxSize()
                 ) {
                     itemsIndexed(activeStory.messages, key = { _, item -> item.id }) { idx, msg ->
-                        androidx.compose.foundation.layout.Box(modifier = Modifier.animateItem()) {
+                        androidx.compose.foundation.layout.Box(modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
                         MessageItem(
                             msg = msg,
                             character = activeCharacter,
@@ -549,42 +549,6 @@ fun RolePoleApp(repo: Repository) {
                         )
                 )
 
-                val showScrollBtn by remember {
-                    derivedStateOf { listState.canScrollForward }
-                }
-                AnimatedVisibility(
-                    visible = showScrollBtn,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 16.dp, bottom = 14.dp)
-                ) {
-                    Surface(
-                        onClick = {
-                            autoFollow = true
-                            scope.launch {
-                                if (activeStory.messages.isNotEmpty()) {
-                                    listState.animateScrollToItem(activeStory.messages.lastIndex, scrollOffset = 100_000)
-                                }
-                            }
-                        },
-                        shape = CircleShape,
-                        color = RpColors.Elevated.copy(alpha = 0.95f),
-                        border = BorderStroke(1.dp, RpColors.BorderSoft),
-                        shadowElevation = 4.dp,
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = "Вниз",
-                                tint = RpColors.Amber,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                }
             }
         }
     }
