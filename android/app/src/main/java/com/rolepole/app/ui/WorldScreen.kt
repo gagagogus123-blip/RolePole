@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -730,6 +731,7 @@ private fun NpcDialog(
 
 
 
+
 // ---------------------------------------------------------------- СЕКС-МИНИ-ИГРА
 
 @Composable
@@ -759,6 +761,7 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
     var finished by remember { mutableStateOf(false) }
     var pulse by remember { mutableStateOf(0f) }
     var lastBuzz by remember { mutableStateOf(0L) }
+    var strokeLen by remember { mutableStateOf(0f) }
 
     LaunchedEffect(Unit) {
         var last = System.nanoTime()
@@ -768,31 +771,38 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
                 last = now
                 if (finished) return@withFrameNanos
                 pulse = (pulse - dt * 2.2f).coerceAtLeast(0f)
-                level = (level - dt * 0.05f).coerceAtLeast(0f)
+                // почти не проседаем: только лёгкое затухание
+                level = (level - dt * 0.015f).coerceAtLeast(0f)
             }
         }
     }
 
-    fun registerPosition(newY: Float) {
-        val isNowInside = newY <= slotY + 0.07f
-        if (isNowInside && !inside) {
-            inside = true
+    fun onMove(newY: Float, moved: Float) {
+        val headIn = newY <= slotY + 0.10f
+        if (headIn) {
             insertedOnce = true
-            val nowMs = System.currentTimeMillis()
-            if (nowMs - lastBuzz > 60) {
-                lastBuzz = nowMs
-                buzz(28, 120 + (level * 120).toInt())
-            }
-        } else if (!isNowInside && inside) {
-            inside = false
-            if (newY >= slotY + 0.18f) {
-                cycles++
-                level = (level + 0.09f).coerceAtMost(1f)
+            inside = true
+            // каждый проход внутри наполняет шкалу
+            val gain = (moved * 1.6f).coerceAtMost(0.06f)
+            if (gain > 0.0004f) {
+                level = (level + gain).coerceAtMost(1f)
+                strokeLen += moved
                 pulse = 1f
-                buzz(36, 180 + (level * 60).toInt())
-                if (level >= 1f) finished = true
+            }
+            val nowMs = System.currentTimeMillis()
+            if (nowMs - lastBuzz > 90) {
+                lastBuzz = nowMs
+                buzz(22, (110 + level * 130).toInt())
+            }
+        } else if (newY >= slotY + 0.20f) {
+            if (inside) {
+                inside = false
+                cycles++
+                level = (level + 0.03f).coerceAtMost(1f)
+                buzz(34, 190)
             }
         }
+        if (level >= 1f) finished = true
     }
 
     Box(
@@ -822,7 +832,7 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
                 }
                 Text(
                     if (!insertedOnce) "Тяни вверх — войди."
-                    else "Вводи и выводи — каждый полный ход наполняет шкалу.",
+                    else "Вводи и выводи: каждый проход внутри наполняет шкалу.",
                     fontSize = 11.5.sp,
                     color = RpColors.TextMuted
                 )
@@ -843,9 +853,10 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
                             if (finished) return@pointerInput
                             detectDragGestures { change, drag ->
                                 change.consume()
-                                val ny = (shaftY + drag.y / size.height.toFloat()).coerceIn(0.08f, 0.96f)
+                                val delta = drag.y / size.height.toFloat()
+                                val ny = (shaftY + delta).coerceIn(0.08f, 0.96f)
                                 shaftY = ny
-                                registerPosition(ny)
+                                onMove(ny, kotlin.math.abs(delta))
                             }
                         }
                 ) {
@@ -855,7 +866,7 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
                         val cx = w * 0.5f
                         val cy = h * slotY
 
-                        // ——— тело: мягкий объём с подсветкой
+                        // ——— тело
                         drawOval(
                             brush = Brush.radialGradient(
                                 colors = listOf(
@@ -875,36 +886,19 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
                             topLeft = Offset(cx - w * 0.30f, h * 0.08f),
                             size = Size(w * 0.60f, h * 0.78f)
                         )
-                        drawOval(
-                            color = Color(0x223A2A35),
-                            topLeft = Offset(cx - w * 0.30f, h * 0.08f),
-                            size = Size(w * 0.60f, h * 0.78f),
-                            style = Stroke(width = 2f)
-                        )
 
-                        // ——— вульва (крупная)
+                        // ——— вульва
                         val outerRx = 104f
                         val outerRy = 132f
-                        val vTop = cy - outerRy
-                        val vSize = Size(outerRx * 2f, outerRy * 2f)
-
-                        // объём лобка
                         drawOval(
                             brush = Brush.radialGradient(
                                 colors = listOf(Color(0xFFD9A0A6), Color(0xFF9E5A63)),
                                 center = Offset(cx, cy - outerRy * 0.35f),
                                 radius = outerRy * 1.2f
                             ),
-                            topLeft = Offset(cx - outerRx, vTop),
-                            size = vSize
+                            topLeft = Offset(cx - outerRx, cy - outerRy),
+                            size = Size(outerRx * 2f, outerRy * 2f)
                         )
-                        // большие губы — внутренняя тень
-                        drawOval(
-                            color = Color(0x5580384A),
-                            topLeft = Offset(cx - outerRx * 0.86f, cy - outerRy * 0.82f),
-                            size = Size(outerRx * 1.72f, outerRy * 1.64f)
-                        )
-                        // малые губы
                         drawOval(
                             brush = Brush.verticalGradient(
                                 listOf(Color(0xFFF5C3C9), Color(0xFFC97F8C))
@@ -912,12 +906,6 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
                             topLeft = Offset(cx - 58f, cy - 88f),
                             size = Size(116f, 176f)
                         )
-                        drawOval(
-                            color = Color(0x44FFE3E8),
-                            topLeft = Offset(cx - 44f, cy - 70f),
-                            size = Size(88f, 120f)
-                        )
-                        // клитор
                         drawCircle(
                             brush = Brush.radialGradient(
                                 listOf(Color(0xFFFFD3DA), Color(0xFFE28C97)),
@@ -927,48 +915,20 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
                             radius = 16f,
                             center = Offset(cx, cy - 94f)
                         )
-
-                        // ——— вход (большой)
-                        val holeRx = 30f
-                        val holeRy = 46f
                         drawOval(
                             color = Color(0xFF2A0D16),
-                            topLeft = Offset(cx - holeRx, cy - holeRy + 12f),
-                            size = Size(holeRx * 2f, holeRy * 2f)
-                        )
-                        drawOval(
-                            brush = Brush.verticalGradient(
-                                listOf(Color(0xFF5E2331), Color(0xFF2A0D16))
-                            ),
-                            topLeft = Offset(cx - holeRx + 5f, cy - holeRy + 18f),
-                            size = Size((holeRx - 5f) * 2f, (holeRy - 6f) * 2f)
-                        )
-                        // влага
-                        drawOval(
-                            color = Color(0x88FFE6EE),
-                            topLeft = Offset(cx - holeRx + 4f, cy + holeRy - 26f),
-                            size = Size(16f, 24f)
-                        )
-                        drawOval(
-                            color = Color(0x55FFE6EE),
-                            topLeft = Offset(cx + holeRx - 16f, cy + holeRy - 40f),
-                            size = Size(10f, 16f)
+                            topLeft = Offset(cx - 30f, cy - 34f),
+                            size = Size(60f, 92f)
                         )
 
-                        // ——— стержень (слой: рисуем под губами, если вошёл)
+                        // ——— стержень
                         val sy = h * shaftY
                         val shaftW = 52f
                         val headH = 74f
                         val shaftTop = sy - headH - 10f
                         val shaftBottom = sy + 118f
 
-                        fun drawShaft(alpha: Float = 1f) {
-                            drawRoundRect(
-                                color = Color(0x55000000).copy(alpha = 0.35f * alpha),
-                                topLeft = Offset(cx - shaftW / 2f + 8f, shaftTop + 34f),
-                                size = Size(shaftW, shaftBottom - shaftTop - 34f),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(shaftW / 2f, shaftW / 2f)
-                            )
+                        fun drawShaft() {
                             drawRoundRect(
                                 brush = Brush.horizontalGradient(
                                     listOf(Color(0xFFDCC4AC), Color(0xFFF3E3D2), Color(0xFFC9A88C))
@@ -977,7 +937,6 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
                                 size = Size(shaftW, shaftBottom - shaftTop - 40f),
                                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(shaftW / 2f, shaftW / 2f)
                             )
-                            // головка
                             drawOval(
                                 brush = Brush.radialGradient(
                                     colors = listOf(Color(0xFFF2A0A4), Color(0xFFC4666D)),
@@ -988,19 +947,11 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
                                 size = Size(shaftW + 8f, headH)
                             )
                             drawOval(
-                                color = Color(0x66FFD9DD),
-                                topLeft = Offset(cx - shaftW / 2f + 6f, shaftTop + 12f),
-                                size = Size(shaftW * 0.55f, 26f)
-                            )
-                            drawOval(
                                 color = Color(0xFF7A3540),
                                 topLeft = Offset(cx - 5f, shaftTop + 16f),
                                 size = Size(10f, 17f)
                             )
-                            // вены
                             drawLine(Color(0x44A9705F), Offset(cx - 12f, shaftTop + 88f), Offset(cx - 7f, shaftBottom - 24f), 3f)
-                            drawLine(Color(0x33A9705F), Offset(cx + 13f, shaftTop + 100f), Offset(cx + 8f, shaftBottom - 32f), 2.5f)
-                            // основание
                             drawOval(
                                 color = Color(0xFFC08A78),
                                 topLeft = Offset(cx - shaftW / 2f - 6f, shaftBottom - 26f),
@@ -1011,29 +962,38 @@ private fun PleasureGame(npc: Npc, onDone: (Int) -> Unit, onCancel: () -> Unit) 
                         if (!inside) {
                             drawShaft()
                         } else {
-                            // вошёл: стержень под губами
-                            drawShaft(0.95f)
-                            // губы поверх — обхват
+                            // ВАЖНО: выше линии входа стержень не рисуем —
+                            // так он уходит под губы, а не лежит сверху.
+                            clipRect(
+                                left = 0f,
+                                top = cy - 8f,
+                                right = w,
+                                bottom = h
+                            ) {
+                                drawShaft()
+                            }
+                            // обхват: губы поверх входа
                             drawOval(
-                                brush = Brush.verticalGradient(
-                                    listOf(Color(0xE6E9AEB6), Color(0xCC9E5560))
-                                ),
-                                topLeft = Offset(cx - 62f, cy - 96f),
-                                size = Size(124f, 190f),
-                                style = Stroke(width = 16f)
+                                color = Color(0xCCB76C77),
+                                topLeft = Offset(cx - 40f, cy - 46f),
+                                size = Size(80f, 54f)
                             )
                             drawOval(
-                                color = Color(0x992A0D16),
-                                topLeft = Offset(cx - holeRx + 6f, cy - holeRy + 20f),
-                                size = Size((holeRx - 6f) * 2f, (holeRy - 4f) * 2f),
-                                style = Stroke(width = 6f)
+                                color = Color(0xFF2A0D16),
+                                topLeft = Offset(cx - 22f, cy - 26f),
+                                size = Size(44f, 40f)
                             )
-                            // кольцо влаги
-                            drawCircle(
+                            drawOval(
                                 color = Color(0x66FFD9E2),
-                                radius = 58f + pulse * 10f + level * 22f,
-                                center = Offset(cx, cy + 10f),
+                                topLeft = Offset(cx - 30f, cy - 30f),
+                                size = Size(60f, 60f),
                                 style = Stroke(width = 3f)
+                            )
+                            drawCircle(
+                                color = Color(0x55FFD9E2),
+                                radius = 46f + pulse * 10f + level * 18f,
+                                center = Offset(cx, cy + 4f),
+                                style = Stroke(width = 2f)
                             )
                         }
 
